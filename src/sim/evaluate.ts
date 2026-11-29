@@ -18,6 +18,7 @@ import type {
   GpuDesign,
   LinkReport,
   OpClass,
+  Precision,
   PowerSource,
   Report,
   SchedPolicy,
@@ -49,6 +50,8 @@ export const MODEL = {
   opticalWattsPerLane: 0.03,
   /** Link switching energy per lane per cell per cycle at 1 V, relative to one logic unit. */
   linkUnitsPerLaneCell: 4,
+  /** Datapath area added per extra numeric format, as a fraction. */
+  formatAreaTax: 0.07,
   routerUnitsPerGbps: 25,
   cacheUnitsPerGbps: 12,
   memctlUnitsPerGbps: 10,
@@ -69,7 +72,7 @@ const EFF: Record<Exec, Record<OpClass, number>> = {
 };
 
 /** How much of the workload's branch rate applies to each op class. */
-const BRANCHY: Record<OpClass, number> = { alu: 1, fp: 0.1, vec: 0.05, tex: 0.05, rt: 1.5, mat: 0.02, ras: 0.4 };
+export const BRANCHY: Record<OpClass, number> = { alu: 1, fp: 0.1, vec: 0.05, tex: 0.05, rt: 1.5, mat: 0.02, ras: 0.4 };
 
 interface PolicyTraits {
   /** Logic levels per stage of the dispatch loop. */
@@ -91,6 +94,25 @@ const POLICY: Record<SchedPolicy, PolicyTraits> = {
   deadline: { levels: 28, unitsPerTask: 560000, allocation: 0.75, balance: 0.7, tail: 1.0 },
   tiled: { levels: 22, unitsPerTask: 400000, allocation: 0.65, balance: 0.5, tail: 0.4 },
 };
+
+/** Elements per vector lane relative to fp32, and storage bits, by numeric format. */
+const FORMAT_PACK: Record<Precision, number> = { fp64: 0.5, fp32: 1, fp16: 2, bf16: 2, int8: 4, int4: 8 };
+const FORMAT_BITS: Record<Precision, number> = { fp64: 64, fp32: 32, fp16: 16, bf16: 16, int8: 8, int4: 4 };
+
+/** Miss fraction for a cache of `bytes`, log-interpolated on a measured curve. */
+function missFromCurve(curve: { bytes: number; miss: number }[], bytes: number): number {
+  if (bytes <= curve[0].bytes) {
+    // Below the smallest measured size: head towards a certain miss at zero capacity.
+    return curve[0].miss + (1 - curve[0].miss) * (1 - bytes / curve[0].bytes);
+  }
+  for (let i = 1; i < curve.length; i++) {
+    if (bytes <= curve[i].bytes) {
+      const t = Math.log(bytes / curve[i - 1].bytes) / Math.log(curve[i].bytes / curve[i - 1].bytes);
+      return curve[i - 1].miss + (curve[i].miss - curve[i - 1].miss) * t;
+    }
+  }
+  return curve[curve.length - 1].miss;
+}
 
 const NC = OP_CLASSES.length;
 
@@ -588,6 +610,9 @@ function emptyReport(layout: Layout, workload: Workload): Report {
     fps: 0,
     frameTimeMs: { p50: 0, p99: 0 },
     opsPerSec: 0,
+    timeSec: 0,
+    peakOpsPerSec: 0,
+    energyJ: 0,
     powerW: 0,
     efficiency: 0,
     peakTempC: layout.cooler.ambientC,
@@ -686,6 +711,19 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     }
   }
   const P = pools.length;
+  // Numeric format handling per executor: packing gain if native, conversion loss if not,
+  // and an area tax for every extra format the datapath carries.
+  const precision: Precision = workload.precision ?? 'fp32';
+  const formatFactor = blocks.map((b) => {
+    if (b.kind !== 'compute' && !(b.kind === 'fixed' && b.fn === 'mat')) return 1;
+    const formats = b.formats && b.formats.length ? b.formats : (['fp32'] as Precision[]);
+    const tax = 1 / (1 + MODEL.formatAreaTax * (formats.length - 1));
+    if (formats.includes(precision)) return FORMAT_PACK[precision] * tax;
+    // Not native: widen to the narrowest supported format that can hold it, or emulate.
+    let best = 0;
+    for (const f of formats) if (FORMAT_BITS[f] >= FORMAT_BITS[precision]) best = Math.max(best, FORMAT_PACK[f]);
+    return (best > 0 ? best * 0.8 : 0.2) * tax;
+  });
 
   // ---- Iteration state -------------------------------------------------------------
   const V = blocks.map((_, i) => {
@@ -783,6 +821,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
   const segStream: number[][] = blocks.map(() => []);
 
   const workingSet = workload.workingSetBytes * (1 - 0.4 * sw.locality);
+  const curve = workload.missCurve && workload.missCurve.length > 0 ? workload.missCurve : null;
 
   for (let iter = 0; iter < MODEL.maxIterations; iter++) {
     // ---- Timing --------------------------------------------------------------------
@@ -910,7 +949,12 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
           const ceff = capacityKB[at] * 1024 * Math.pow(s, 0.7) * Math.min(1, Math.sqrt(64 / line)) * (1 - 0.3 / assoc);
           cmax = Math.max(cmax, ceff) + 0.3 * Math.min(cmax, ceff);
           const alpha = workload.localityAlpha;
-          const gNew = Math.min(g, 1 / (1 + Math.pow(cmax / (MODEL.halfMissFraction * ws), alpha)));
+          const gNew = Math.min(
+            g,
+            curve
+              ? missFromCurve(curve, (cmax * workload.workingSetBytes) / ws)
+              : 1 / (1 + Math.pow(cmax / (MODEL.halfMissFraction * ws), alpha)),
+          );
           const access =
             (8 + 2.2 * Math.log2(Math.max(2, capacityKB[at])) + 1.5 * Math.log2(assoc)) *
               node.gateDelayPs *
@@ -978,8 +1022,11 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
         if (p.kind) {
           eff = EFF[p.kind][cls];
           if (cls === 'fp' || cls === 'vec' || cls === 'alu') eff /= 1 - 0.25 * sw.shader;
+          // Data-parallel work on the vector datapath depends on the numeric format.
+          if (p.kind === 'vec' && (cls === 'vec' || cls === 'mat')) eff *= formatFactor[e];
         } else {
           eff = b.kind === 'fixed' && b.fn === cls ? 1 : 0;
+          if (eff > 0 && cls === 'mat') eff *= formatFactor[e];
         }
         const stall = stallBranch[e * NC + c] + stallMem[e * NC + c] + stallDisp[e];
         rate[r * NC + c] = (f * p.lanes * eff * usable) / (1 + usable * stall);
@@ -1333,6 +1380,26 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
   }
 
   // ---- Results ---------------------------------------------------------------------
+  // Theoretical peak: the same hardware and clocks with every stall removed.
+  for (let r = 0; r < P; r++) {
+    const p = pools[r];
+    const e = p.exec;
+    const b = blocks[e];
+    const usable = b.kind === 'compute' ? softMin(clamp(b.issueWidth, 1, 8), clamp(workload.ilp, 1, 8)) : 1;
+    const f0 = throttleScale > 0 ? (clock[e] * 1e9) / throttleScale : 0;
+    for (let c = 0; c < NC; c++) {
+      const cls = OP_CLASSES[c];
+      let eff: number;
+      if (p.kind) {
+        eff = EFF[p.kind][cls];
+        if (p.kind === 'vec' && (cls === 'vec' || cls === 'mat')) eff *= formatFactor[e];
+      } else {
+        eff = b.kind === 'fixed' && b.fn === cls ? (cls === 'mat' ? formatFactor[e] : 1) : 0;
+      }
+      rate[r * NC + c] = f0 * p.lanes * eff * usable;
+    }
+  }
+  const peakOps = allocate(rate, P, mix, alloc, price, false);
   const boardPower = totalPower + pdnLoss;
   // Whatever the loop could not throttle away is paid here.
   let residual = 1;
@@ -1466,6 +1533,9 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     fps,
     frameTimeMs: { p50, p99 },
     opsPerSec: tPar,
+    timeSec: fps > 0 ? 1 / fps : 0,
+    peakOpsPerSec: peakOps,
+    energyJ: fps > 0 ? boardPower / fps : 0,
     powerW: boardPower,
     efficiency: boardPower > 0 && Number.isFinite(score) ? score / boardPower : 0,
     peakTempC: Math.min(peakTemp, 999),

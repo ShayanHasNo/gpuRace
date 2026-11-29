@@ -40,6 +40,11 @@ export type UnitKind =
 
 export const UNIT_KINDS: readonly UnitKind[] = ['alu', 'fp', 'vec', 'tex', 'bp'];
 
+/** Numeric formats data can be held and computed in. */
+export type Precision = 'fp64' | 'fp32' | 'fp16' | 'bf16' | 'int8' | 'int4';
+
+export const PRECISIONS: readonly Precision[] = ['fp64', 'fp32', 'fp16', 'bf16', 'int8', 'int4'];
+
 /** Op classes a fixed-function block can be built for. */
 export type FixedFn = 'tex' | 'rt' | 'mat' | 'ras';
 
@@ -77,6 +82,12 @@ export interface ComputeBlock extends BlockBase {
   issueWidth: number;
   /** Relative share of execution area per unit kind. Normalised by the simulator. */
   units: Record<UnitKind, number>;
+  /**
+   * Numeric formats the vector datapath handles natively (default: fp32 only). Narrow formats
+   * pack more elements per lane; every extra format costs datapath area. A format that is
+   * not listed still runs, converted to the widest supported one, with no packing gain.
+   */
+  formats?: Precision[];
 }
 
 /** Hard-wired unit for a single op class. Very dense, useless for anything else. */
@@ -85,6 +96,8 @@ export interface FixedBlock extends BlockBase {
   fn: FixedFn;
   /** Pipeline stages, 2..16. */
   pipelineDepth: number;
+  /** For matrix units: formats built into the multiply-accumulate array (default fp32 only). */
+  formats?: Precision[];
 }
 
 /**
@@ -351,6 +364,13 @@ export interface Workload {
   workingSetBytes: number;
   /** Miss-curve exponent: miss rate ~ (cache / workingSet)^-alpha. Higher = cache-friendlier. */
   localityAlpha: number;
+  /**
+   * Measured miss curve from the workload's own access trace: fraction of random touches that
+   * miss a cache of the given size, sizes ascending. Used instead of localityAlpha when present.
+   */
+  missCurve?: { bytes: number; miss: number }[];
+  /** Numeric format of the vector and matrix work (default fp32). */
+  precision?: Precision;
   /** Fraction of memory touches that are sequential streams (bandwidth-bound, prefetchable). */
   streamFraction: number;
   /** Ops per schedulable task. Small tasks stress dispatch. */
@@ -460,6 +480,12 @@ export interface Report {
   fps: number;
   frameTimeMs: { p50: number; p99: number };
   opsPerSec: number;
+  /** Seconds to complete one unit of the workload (one frame, one multiply, one image). */
+  timeSec: number;
+  /** Throughput the execution hardware could reach with no stalls, throttling or contention. */
+  peakOpsPerSec: number;
+  /** Energy to complete one unit of the workload, joules. */
+  energyJ: number;
 
   powerW: number;
   /** Score per watt. */
