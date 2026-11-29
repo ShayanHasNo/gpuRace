@@ -1,31 +1,62 @@
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
 #app { height: 100%; display: flex; flex-direction: column; background: var(--c-bg0); }
-.shell-bar {
-  display: flex; align-items: center; gap: 10px; padding: 6px 10px;
-  background: var(--c-bg1); border-bottom: 2px solid var(--c-void); flex: none;
-}
-.shell-logo { font-family: var(--font-head); font-size: 14px; letter-spacing: 2px; color: var(--c-au); margin-right: 6px; }
-.shell-logo span { color: var(--c-si4); }
-.shell-bar .px-tabs { border-bottom: 0; flex: 1; }
-.shell-hud { display: flex; align-items: center; gap: 14px; font-size: 16px; color: var(--c-ink3); white-space: nowrap; }
-.shell-hud b { font-weight: normal; color: var(--c-ink4); }
-.shell-hud .neg { color: var(--c-bad); }
-.shell-screen { flex: 1; min-height: 0; overflow: auto; position: relative; }
-.shell-screen > * { min-height: 100%; height: 100%; }
+
+/* Title */
 .title { height: 100%; display: flex; align-items: center; justify-content: center; background: var(--c-bg0); }
-.title-card { width: min(440px, 92vw); }
-.title-card h1 { font-family: var(--font-head); font-size: 34px; letter-spacing: 4px; margin: 6px 0 2px; color: var(--c-au); }
+.title-card { width: min(520px, 92vw); }
+.title-card h1 { font-family: var(--font-head); font-size: 30px; letter-spacing: 4px; margin: 6px 0 2px; color: var(--c-au); }
 .title-card h1 span { color: var(--c-si4); }
 .title-card p { color: var(--c-ink3); font-size: 17px; line-height: 1.35; margin: 6px 0 14px; }
+.title-card .title-keys { font-size: 14px; color: var(--c-ink2); margin: 10px 0 0; }
 .title-card input {
   width: 100%; font: inherit; font-size: 18px; padding: 6px 8px; margin-bottom: 12px;
   color: var(--c-ink4); background: var(--c-bg0); border: 2px solid var(--c-void); outline: none;
 }
 .title-card input:focus { border-color: var(--c-si3); }
 
-/* Sub-bar: first-steps checklist on the left, month summary chip under the Next month button on the right. */
-.shell-sub {
-  position: relative; z-index: 20; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 30px; padding: 2px 10px; background: var(--c-bg0); border-bottom: 2px solid var(--c-void);
+/* The world fills the window; everything else floats over it. */
+.game { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--c-void); }
+.world-host { position: absolute; inset: 0; }
+.world-host canvas { display: block; }
+
+/* Minimal HUD */
+.hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 10px; pointer-events: none; z-index: 10; }
+.hud > * { pointer-events: auto; }
+.hud-left { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 60%; }
+.hud-right { display: flex; align-items: flex-start; gap: 8px; }
+.hud-stats {
+  display: flex; gap: 14px; align-items: baseline; padding: 4px 10px; font-size: 16px; color: var(--c-ink3);
+  background: var(--c-bg1); box-shadow: 0 0 0 2px var(--c-void);
 }
+.hud-stats b { font-weight: normal; color: var(--c-ink4); }
+.hud-stats .neg { color: var(--c-bad); }
+.hud-company { font-family: var(--font-head); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-au); }
+.hud-next { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.hud-travel { max-width: 150px; }
 .shell-chip { flex: none; min-width: 0; }
+
+/* A station: the focused interface of one object in the world. */
+.station-layer { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--c-bg0); }
+.station-layer[hidden] { display: none; }
+.station-bar {
+  flex: none; display: flex; align-items: center; gap: 12px; padding: 5px 10px;
+  background: var(--c-bg1); border-bottom: 2px solid var(--c-void);
+}
+.station-title { font-family: var(--font-head); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--c-au); }
+.station-views { display: flex; gap: 4px; }
+.station-views .on { color: var(--c-ink4); box-shadow: inset 0 -2px 0 0 var(--c-au); }
+.station-spacer { flex: 1; }
+.station-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.station-body > * { min-height: 100%; height: 100%; }
+
+/* Talking to an employee */
+.talk-layer { position: absolute; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; padding: 0 16px 28px; }
+.talk-layer[hidden] { display: none; }
+.talk {
+  width: min(720px, 100%); padding: 12px 16px; background: var(--c-bg1);
+  box-shadow: 0 0 0 2px var(--c-void), inset 2px 2px 0 0 var(--c-bg3); color: var(--c-ink4); font-size: 17px; line-height: 1.35;
+}
+.talk p { margin: 6px 0; }
+.talk-who { font-family: var(--font-head); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-au); }
+.talk-who span { margin-left: 10px; color: var(--c-ink2); }
+.talk-hint { margin-top: 6px; font-size: 13px; color: var(--c-ink2); text-align: right; }

@@ -23,6 +23,28 @@ const SW_HINT: Record<SwOpt, string> = {
 };
 const MEM_GB = [0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128];
 
+/** Checkbox row for the numeric formats a datapath handles natively. fp32 is always the floor. */
+function formatsRow(current: string[] | undefined, onChange: (formats: string[]) => void): HTMLElement {
+  const all: [string, string][] = [['fp64', 'FP64'], ['fp32', 'FP32'], ['fp16', 'FP16'], ['bf16', 'BF16'], ['int8', 'INT8'], ['int4', 'INT4']];
+  const set = new Set(current && current.length ? current : ['fp32']);
+  const row = h('div', { class: 'ed-formats', style: 'display:flex;flex-wrap:wrap;gap:4px 10px;font-size:14px;' });
+  for (const [id, label] of all) {
+    const box = h('input', { type: 'checkbox', checked: set.has(id) });
+    box.addEventListener('change', () => {
+      if (box.checked) set.add(id);
+      else set.delete(id);
+      if (set.size === 0) {
+        set.add('fp32');
+        (row.querySelector('input[data-f="fp32"]') as HTMLInputElement).checked = true;
+      }
+      onChange(all.map((a) => a[0]).filter((f) => set.has(f)));
+    });
+    box.dataset.f = id;
+    row.append(h('label', { style: 'display:flex;align-items:center;gap:4px;' }, box, label));
+  }
+  return row;
+}
+
 export class Inspector {
   readonly el: HTMLElement;
   private body: HTMLElement;
@@ -156,6 +178,9 @@ export class Inspector {
           return h('div', { class: 'ed-unit-row' }, s, share);
         });
         params.push(h('div', { class: 'ed-subhead' }, 'Execution area mix'), ...unitRows);
+        params.push(h('div', { class: 'ed-subhead' }, 'Vector formats'),
+          formatsRow(b.formats, (f) => this.setBlock<typeof b>(b.id, 'formats', (x) => { x.formats = f as typeof b.formats; })),
+          h('p', { class: 'ed-help' }, 'Formats the vector datapath handles natively. Narrow formats pack more elements per lane (FP16 2x, INT8 4x, INT4 8x; FP64 half); each extra format costs about 7% of vector throughput in area. Work in a format that is not built in is widened to the next one that is, with no packing gain.'));
         queueMicrotask(syncShares);
         break;
       }
@@ -165,6 +190,11 @@ export class Inspector {
           { value: 'mat', label: 'Matrix MAC', feature: 'fixed:mat' }, { value: 'ras', label: 'Rasteriser', feature: 'fixed:ras' },
         ], b.fn, g, (v) => this.setBlock<typeof b>(b.id, 'fn', (x) => { x.fn = v as typeof b.fn; })));
         params.push(capSlider({ label: 'Pipeline depth', min: 2, max: 16, value: b.pipelineDepth, cap: Math.min(16, depthCap), hint: 'Deeper = higher clock, more latency and latch area.', onInput: (v) => this.setBlock<typeof b>(b.id, 'depth', (x) => { x.pipelineDepth = v; }) }));
+        if (b.fn === 'mat') {
+          params.push(h('div', { class: 'ed-subhead' }, 'Matrix formats'),
+            formatsRow(b.formats, (f) => this.setBlock<typeof b>(b.id, 'formats', (x) => { x.formats = f as typeof b.formats; })),
+            h('p', { class: 'ed-help' }, 'Formats built into the multiply-accumulate array. Same rules as a vector datapath: narrow formats pack denser, every extra format costs area, and unsupported formats get no packing gain.'));
+        }
         break;
       case 'cache': {
         const aCap = g.cap('assoc', 16);
