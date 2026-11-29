@@ -382,7 +382,7 @@ export const furniture: Record<string, ObjSpec> = {
         R(c, mx, top, bw, bh, col);
         R(c, mx, top, bw, 1, shade(col, 0.2)); R(c, mx, top, 1, bh, shade(col, 0.1)); R(c, mx + bw - 1, top, 1, bh, shade(col, -0.2));
         R(c, mx, top + 2, bw, 1, shade(col, -0.25)); R(c, mx, top + bh - 3, bw, 1, shade(col, -0.25));
-        R(c, mx, top + 4, bw, 2, T.paper); // title label
+        R(c, mx, top + 4, bw, 2, mix(col, T.paper, 0.55)); // title label
         P(c, mx + 1, top + 5, shade(col, -0.35));
         mx += bw;
       }

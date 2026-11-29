@@ -32,7 +32,7 @@ npx tsx tools/derive-workloads.ts  # regenerate src/sim/workloads.generated.ts f
 | Next month (top bar) | Advance the calendar by one month; hold it to fast-forward |
 | Go to... (top bar) | Walk straight to a station you have already used |
 | ? (top bar) | "How the simulator thinks": controls, real workloads, floorplans |
-| First steps (top bar) | Checklist of the first eight milestones |
+| First steps (top bar) | Checklist of the first nine milestones |
 
 Fast-forward stops by itself when silicon returns, when research finishes with an empty queue, when cash goes negative, or when the game ends. The game autosaves each month.
 
@@ -50,6 +50,16 @@ One building around a central corridor. Walking up to an object and pressing E o
 | Software Corner (south, middle) | Software workstation | The driver team, the software budget and per-architecture driver maturity. |
 
 The Break Nook, Supply Room and Server Closet are furnished but have no station. Two doors off the corridor, a hardware lab and a manufacturing wing, are shown as leasable space and open only a notice: silicon is built by outside foundries, arranged from the executive desk. Four employees walk the floor and talk when you press E; what they say is built from your current designs and the simulator's own numbers.
+
+### Learning the game
+
+The in-game Engineering handbook explains the machine you are designing. Open it at the reference stand in the Architecture Lab (walk up and press E) or with the ? in the top bar. It has three parts:
+
+- **How a GPU works**: a short guided read from workloads to blocks, memory, heat and clocks.
+- **Build your first GPU**: a sequence of stages, each of which you can open in the designer.
+- **Reference**: one entry per block, setting, technology, bottleneck, operation and workload.
+
+The small ? links in the designer, the test bench and the research terminal jump straight to the matching handbook entry.
 
 ### The core loop
 
@@ -199,6 +209,8 @@ src/ui/records/         industry records (conference room)
 src/ui/software/        software desk: drivers
 src/ui/shared/          formatting, charts and helpers shared by the management screens
 src/ui/onboarding/      first-steps checklist and the simulator primer
+src/handbook/           Engineering handbook content: chapters, build-your-first-GPU stages, reference entries
+src/ui/handbook/        handbook screen (reference stand, ? button) and openHandbook()
 src/ui/feedback/        month summary, toasts, event moments, hold-to-fast-forward
 tests/                  vitest suites
 tools/balance.ts        balance report (design search across benchmarks)
