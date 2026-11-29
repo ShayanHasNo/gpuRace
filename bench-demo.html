@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Silicon Dominion - testing lab demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #172a23; overflow: hidden; }
+    #status { height: 22px; font: 12px monospace; color: #6f8a7b; padding: 3px 10px; box-sizing: border-box; }
+    #screen { height: calc(100vh - 22px); }
+  </style>
+</head>
+<body class="px-body">
+  <div id="status">bench demo: lab equipment idle</div>
+  <div id="screen"></div>
+  <script type="module" src="/src/bench-demo.ts"></script>
+</body>
+</html>

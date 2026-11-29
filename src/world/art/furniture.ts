@@ -196,7 +196,7 @@ export const furniture: Record<string, ObjSpec> = {
   whiteboard: {
     rise: () => 0, variants: 4,
     draw(c, W, H, _f, v) {
-      const bx = 1, by = 1, bw = W - 2, bh = Math.max(10, H - 4);
+      const bx = 1, by = 1, bw = W - 2, bh = Math.max(11, H - 3);
       R(c, bx + 1, by + 2, bw, bh, alpha(PAL.void, 0.3));
       R(c, bx, by, bw, bh, PAL.ink3); // aluminium frame
       R(c, bx, by, bw, 1, PAL.ink4);
@@ -211,15 +211,13 @@ export const furniture: Record<string, ObjSpec> = {
         R(c, x, y, w, 1, col); R(c, x, y + h - 1, w, 1, col); R(c, x, y, 1, h, col); R(c, x + w - 1, y, 1, h, col);
       };
       const dash = (x: number, y: number, n: number, col: string) => { for (let i = 0; i < n; i += 2) R(c, x + i, y, Math.min(2, n - i), 1, col); };
-      const arrowD = (x: number, y0: number, y1: number, col: string) => { R(c, x, y0, 1, y1 - y0, col); P(c, x - 1, y1 - 1, col); P(c, x + 1, y1 - 1, col); };
       const cx = ix + 2, cy = iy + 2, w = iw - 4, h = ih - 3;
       if (v === 0) {
         // cache hierarchy: cores, L1, L2, DRAM
         const bwid = Math.max(5, Math.floor((w - 12) / 3));
-        for (let i = 0; i < 3; i++) { const x = cx + i * (bwid + 3); box(x, cy, bwid, 4, m1); dash(x + 1, cy + 2, bwid - 2, m4); arrowD(x + (bwid >> 1), cy + 4, cy + 6, m4); }
-        box(cx, cy + 6, w - 10, 3, m3); dash(cx + 2, cy + 7, w - 14, m4);
-        box(cx + 4, cy + h - 4 > cy + 11 ? cy + 11 : cy + 10, w - 18 > 6 ? w - 18 : 6, 3, m2);
-        // numbers
+        for (let i = 0; i < 3; i++) { const x = cx + i * (bwid + 3); box(x, cy, bwid, 3, m1); dash(x + 1, cy + 1, bwid - 2, m4); P(c, x + (bwid >> 1), cy + 3, m4); }
+        box(cx, cy + 4, w - 10, 2, m3);
+        box(cx + 4, cy + 7, Math.max(6, w - 18), 2, m2);
         dash(cx + w - 8, cy + 1, 6, m2); dash(cx + w - 8, cy + 4, 5, m2); dash(cx + w - 8, cy + 7, 7, m1);
       } else if (v === 1) {
         // floorplan sketch
@@ -466,12 +464,17 @@ export const furniture: Record<string, ObjSpec> = {
       } else {
         const right = f === 'right';
         const X = (x: number, w: number) => (right ? x : W - x - w);
-        R(c, X(0, 5), -3, 5, H + 2, dk); R(c, X(1, 3), -2, 3, H - 1, shade(col, -0.05)); R(c, X(1, 3), -2, 3, 1, hi);
-        R(c, X(5, W - 5), -4, W - 5, 5, col); R(c, X(5, W - 5), -4, W - 5, 1, hi);
-        R(c, X(5, W - 5), H - 5, W - 5, 5, col); R(c, X(5, W - 5), H - 5, W - 5, 1, hi); R(c, X(5, W - 5), H - 1, W - 5, 1, dk);
-        R(c, X(5, W - 5), 1, W - 5, H - 6, shade(col, -0.05)); R(c, X(5, W - 5), 1, W - 5, 1, hi);
-        R(c, X(5, W - 5), 0, W - 5, H - 5, shade(col, -0.05));
-        R(c, X(6, W - 7), 2, W - 7, 1, shade(col, -0.2));
+        const sw = W - 6;
+        R(c, X(0, 6), -4, 6, H + 3, dk); R(c, X(1, 4), -3, 4, H + 1, shade(col, -0.08)); R(c, X(1, 4), -3, 4, 1, hi);
+        R(c, X(2, 1), -2, 1, H - 1, shade(col, -0.2));
+        R(c, X(6, sw), -4, sw, 4, col); R(c, X(6, sw), -4, sw, 1, hi); R(c, X(6, sw), -1, sw, 1, dk); // far armrest
+        R(c, X(6, sw), H - 5, sw, 5, col); R(c, X(6, sw), H - 5, sw, 1, hi); R(c, X(6, sw), H - 1, sw, 1, dk); // near armrest
+        const ch = Math.floor((H - 9) / 2);
+        for (let i = 0; i < 2; i++) {
+          const yy = 0 + i * (ch + 1);
+          R(c, X(6, sw), yy, sw, ch, shade(col, -0.04)); R(c, X(6, sw), yy, sw, 1, hi); R(c, X(6, 1), yy, 1, ch, shade(col, -0.2));
+        }
+        R(c, X(8, 4), 3, 4, 4, mix(PAL.au, PAL.cu2, 0.5)); R(c, X(8, 4), 3, 4, 1, PAL.auHi);
       }
     },
   },
@@ -547,8 +550,7 @@ export const furniture: Record<string, ObjSpec> = {
       const b = (inset: number, col: string) => { R(c, 1 + inset, 2 + inset, W - 2 - inset * 2, 1, col); R(c, 1 + inset, H - 3 - inset, W - 2 - inset * 2, 1, col); R(c, 1 + inset, 2 + inset, 1, H - 4 - inset * 2, col); R(c, W - 2 - inset, 2 + inset, 1, H - 4 - inset * 2, col); };
       b(0, shade(base, -0.28)); b(2, mix(base, acc, 0.65)); b(4, shade(base, -0.15));
       // central lozenge pattern
-      const mx = Math.floor(W / 2), my = Math.floor(H / 2);
-      for (let i = 0; i < Math.min(mx, my) - 6; i++) { P(c, mx - i, my - i + (my - 2) / 2 * 0 | 0, mix(base, acc, 0.4)); }
+      const my = Math.floor(H / 2);
       for (let x = 8; x < W - 8; x += 4) { P(c, x, my, mix(base, acc, 0.55)); P(c, x + 1, my - 1, mix(base, acc, 0.35)); P(c, x + 1, my + 1, mix(base, acc, 0.35)); }
       // fringe
       for (let y = 3; y < H - 3; y += 2) { P(c, 0, y, mix(base, PAL.ink4, 0.4)); P(c, W - 1, y, mix(base, PAL.ink4, 0.4)); }

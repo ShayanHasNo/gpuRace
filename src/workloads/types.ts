@@ -132,6 +132,13 @@ export interface RealWorkload<C extends Config = Config, I = unknown, O = unknow
    * computing anything. Must agree exactly with what run() reports for configs it can execute.
    */
   count?(config: C, precision: Precision, probe: Probe): void;
+  /**
+   * How much longer reuse distances are at `config` than in the traced run. Default: the
+   * ratio of working-set sizes, right when the whole access pattern scales with the data
+   * (a tile that grows with the matrix). Return 1 when the reused structure has a fixed size
+   * (a fixed tile, the same texture) and only the amount of work grows.
+   */
+  traceStretch?(config: C, traceConfig: C): number;
   traits?(config: C): Traits;
   visual(input: I, output: O, config: C): Visual;
 }

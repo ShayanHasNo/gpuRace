@@ -21,12 +21,14 @@ export interface PlayerState {
   push: number;
   /** Passing through NPCs until clear of them. */
   ghost: boolean;
+  /** Seconds the ghost has been clear of every NPC. */
+  ghostClear: number;
   /** Seconds without progress while following a path. */
   stuck: number;
 }
 
 export function makePlayer(x: number, y: number, dir: Dir): PlayerState {
-  return { x, y, dir, moving: false, frame: 0, walkT: 0, path: null, push: 0, ghost: false, stuck: 0 };
+  return { x, y, dir, moving: false, frame: 0, walkT: 0, path: null, push: 0, ghost: false, ghostClear: 0, stuck: 0 };
 }
 
 /** NPC feet boxes are a little narrower than the player's so passing in corridors is easy. */
@@ -36,6 +38,13 @@ const NPC_H = 0.22;
 function overlapsAny(x: number, y: number, npcs: readonly Pt[]): boolean {
   const me = feetBox(x, y);
   return npcs.some((n) => rectsOverlap(me, feetBox(n.x, n.y, NPC_HW, NPC_H)));
+}
+
+/** A ghost stays a ghost until it has been clear of everyone for a moment. */
+function updateGhost(p: PlayerState, dt: number, npcs: readonly Pt[]) {
+  if (!p.ghost) { p.ghostClear = 0; return; }
+  if (overlapsAny(p.x, p.y, npcs)) p.ghostClear = 0;
+  else if ((p.ghostClear += dt) > 0.3) { p.ghost = false; p.ghostClear = 0; }
 }
 
 /**
@@ -69,12 +78,11 @@ export function stepPlayer(p: PlayerState, ix: number, iy: number, dt: number, g
     p.moving = false;
     p.frame = 0;
     p.push = 0;
-    if (p.ghost && !overlapsAny(p.x, p.y, npcs)) p.ghost = false;
+    updateGhost(p, dt, npcs);
     return;
   }
 
   const startOverlap = overlapsAny(p.x, p.y, npcs);
-  if (!startOverlap && p.ghost) p.ghost = false;
   // Never trap: if already overlapping someone, move freely until clear.
   const soft = p.ghost || startOverlap ? undefined : (x: number, y: number) => overlapsAny(x, y, npcs);
   const sx = vx * PLAYER_SPEED * dt, sy = vy * PLAYER_SPEED * dt;
@@ -86,6 +94,7 @@ export function stepPlayer(p: PlayerState, ix: number, iy: number, dt: number, g
 
   const progressed = Math.abs(r.x - p.x) + Math.abs(r.y - p.y);
   p.x = r.x; p.y = r.y;
+  updateGhost(p, dt, npcs);
   p.dir = dirFromVector(vx, vy, p.dir);
   p.moving = progressed > 1e-5;
   if (p.path) {

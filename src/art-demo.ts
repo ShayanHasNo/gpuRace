@@ -28,7 +28,7 @@ heading('FLOORS (6x4 patches)');
   floors.forEach((f, i) => {
     const px = 6 + (i % 3) * 158, py = y + Math.floor(i / 3) * 84;
     ops.push((c) => {
-      for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 6; tx++) { c.save(); c.translate(px, py); drawFloor(c, f, tx + i * 6, ty + 2); c.restore(); }
+      for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 6; tx++) { c.save(); c.translate(px, py); drawFloor(c, f, tx, ty); c.restore(); }
     });
     label(f, px, py + 66);
   });
@@ -88,7 +88,7 @@ let n = 0;
 function objectRow(kind: ObjectKind, sub = '', size?: [number, number], facing?: Dir, id?: string) {
   const [w, h] = size ?? SIZES[kind];
   const cellW = w * TILE + 10;
-  const rowH = h * TILE + 36;
+  const rowH = h * TILE + 50;
   if (y + rowH > 0) { /* always */ }
   const floor: Floor = kind === 'testBench' || kind === 'oscilloscope' || kind === 'powerMeter' || kind === 'thermalCamera' ? 'lab' : kind === 'serverRack' || kind === 'boardRack' ? 'concrete' : kind === 'executiveDesk' || kind === 'conferenceTable' ? 'wood' : 'carpet';
   return { w, h, cellW, rowH, floor, kind, sub, facing, id: id ?? `${kind}-${n++}` };
@@ -114,7 +114,7 @@ function objectRow(kind: ObjectKind, sub = '', size?: [number, number], facing?:
     const groupW = r.cellW * 3 + 6;
     if (x + groupW > LW) { x = 6; lineY += lineH; lineH = 0; }
     const gx = x, gy = lineY;
-    const objTop = gy + 22;
+    const objTop = gy + 34;
     ops.push((c) => {
       c.fillStyle = PAL.bg0; c.fillRect(gx - 2, gy, groupW, r.rowH - 4);
       drawText(c, r.sub ? `${r.kind} ${r.sub}` : r.kind, gx, gy + 2, { color: PAL.ink3, outline: PAL.void });
@@ -124,7 +124,7 @@ function objectRow(kind: ObjectKind, sub = '', size?: [number, number], facing?:
       const obj: WorldObject = { id: r.id, kind: r.kind, x: 0, y: 0, w: r.w, h: r.h, solid: true, facing: r.facing };
       ops.push((c, tick) => {
         c.save(); c.translate(cx, objTop);
-        for (let ty = -1; ty < r.h + 1; ty++) for (let tx = 0; tx < r.w + 1; tx++) { c.save(); c.translate(0, 0); drawFloor(c, r.floor, tx + 3, ty + 20); c.restore(); }
+        for (let ty = -1; ty < r.h + 1; ty++) for (let tx = 0; tx < r.w + 1; tx++) { drawFloor(c, r.floor, tx, ty); }
         obj.x = 0; obj.y = 0;
         drawObject(c, obj, tick, { active: s === 2, highlighted: s === 1 });
         c.restore();

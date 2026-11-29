@@ -72,7 +72,9 @@ export function compareSummary(A: Side, B: Side): string[] {
   if (holds(ca) !== holds(cb)) {
     const H = holds(ca) ? A : B, N = H === A ? B : A;
     const ch = H === A ? ca : cb, cn = H === A ? cb : ca;
-    cands.push({ w: 1.6, text: `${cacheName(H, ch)} holds the ${fmtBytes(ch.workingSet)} working set; ${cacheName(N, cn)} does not${cn.largestKB > 0 ? ` (hit rate ${fmtPct(hitOf(cn))} against ${fmtPct(hitOf(ch))})` : ''}.` });
+    const gap = Math.abs(hitOf(ch) - hitOf(cn));
+    const tail = cn.largestKB > 0 ? (gap < 0.03 ? `, though reuse is good enough that it still hits ${fmtPct(hitOf(cn))} of its traffic (against ${fmtPct(hitOf(ch))})` : ` and hits only ${fmtPct(hitOf(cn))} of its traffic against ${fmtPct(hitOf(ch))}`) : '';
+    cands.push({ w: 0.5 + gap * 6 + (cn.largestKB > 0 ? 0 : 1), text: `${cacheName(H, ch)} holds the ${fmtBytes(ch.workingSet)} working set; ${cacheName(N, cn)} does not${tail}.` });
   } else if (ca.largestKB > 0 && cb.largestKB > 0) {
     const ha = hitOf(ca), hb = hitOf(cb);
     if (Math.abs(ha - hb) > 0.03) {

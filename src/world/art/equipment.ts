@@ -53,7 +53,7 @@ const benchSpec: ObjSpec = {
   draw(c, W, H) {
     const L = benchLayout(W, H);
     const th = L.th;
-    const top = mix(PAL.ink1, PAL.cu0, 0.3), front = mix(PAL.ink0, PAL.bg0, 0.45);
+    const top = mix(PAL.ink2, PAL.cu1, 0.3), front = mix(PAL.ink0, PAL.bg0, 0.45);
     box3d(c, 0, 0, W, th, 8, top, front);
     for (let x = 3; x < W - 3; x += 5) if (noise(x, 5, 3) < 0.5) R(c, x, 1 + (hash2(x, 2, 2) % Math.max(1, th - 3)), 3, 1, shade(top, 0.05));
     // front: drawers
@@ -62,7 +62,7 @@ const benchSpec: ObjSpec = {
     groundShadow(c, 0, H, W);
     // ESD mat
     const mx = 3, mw = L.psuX - 4, my = th - 12, mh = 10;
-    const mat = mix(PAL.si1, PAL.bg2, 0.4);
+    const mat = mix(PAL.si1, PAL.bg1, 0.5);
     R(c, mx, my, mw, mh, shade(mat, -0.25)); R(c, mx + 1, my + 1, mw - 2, mh - 2, mat);
     for (let i = 0; i < mw - 3; i += 2) { P(c, mx + 2 + i, my + 2 + (i % 4), shade(mat, 0.05)); }
     R(c, mx + 1, my + 1, mw - 2, 1, shade(mat, 0.1));
@@ -79,14 +79,14 @@ const benchSpec: ObjSpec = {
     R(c, L.psuX + 3, th - 8, 7, 5, mix(PAL.ink4, PAL.ink3, 0.5)); R(c, L.psuX + 3, th - 8, 7, 1, PAL.white);
     R(c, L.psuX + 4, th - 6, 5, 1, PAL.ink2); R(c, L.psuX + 4, th - 4, 3, 1, PAL.ink2); R(c, L.psuX + 8, th - 4, 1, 1, PAL.good);
     R(c, L.psuX - 1, th - 10, 1, 6, PAL.ink0);
-    // cables from the PSU to the card
-    const cy = L.baseY + 1;
-    const cableTo = L.cardX + L.cardW + 1;
+    // cables from the PSU, over the back of the board, to the PCIe power header
     const wires: [number, string][] = [[0, PAL.heat2], [1, PAL.warn], [2, PAL.ink0]];
     for (const [i, col] of wires) {
-      line(c, L.psuX - 1, th - 9 + i, L.psuX - 4 - i, th - 5 + i, col);
-      line(c, L.psuX - 4 - i, th - 5 + i, cableTo - 2 + i, cy - 3 + i, col);
-      line(c, cableTo - 2 + i, cy - 3 + i, L.cardX + 19 + i, L.cardY - 1 + (i > 1 ? 1 : 0), col);
+      const px = L.psuX - 3 - i, hy = L.cardY - 4 + i;
+      line(c, L.psuX, th - 10 + i, px, th - 10 + i, col);
+      line(c, px, th - 10 + i, px, hy, col);
+      line(c, px, hy, L.cardX + 18 + i, hy, col);
+      line(c, L.cardX + 18 + i, hy, L.cardX + 18 + i, L.cardY - 1, col);
     }
     // stray tools
     R(c, W - 16, th - 3, 5, 1, PAL.ink3); R(c, W - 12, th - 3, 2, 1, PAL.cu3);

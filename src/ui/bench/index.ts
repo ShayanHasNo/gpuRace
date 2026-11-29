@@ -339,7 +339,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
     progressBox.style.display = '';
     progressBox.replaceChildren(
       ...STAGES.map((s, i) => h('div', { class: `bl-stage ${i < stage ? 'bl-done' : i === stage ? 'bl-active' : ''}` }, h('i'), s)),
-      stageNote ? h('div', { class: 'sc-sub' }, stageNote) : null);
+      ...(stageNote ? [h('div', { class: 'sc-sub' }, stageNote)] : []));
   }
 
   function renderSetup() {
@@ -466,9 +466,9 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
     const rate = r.timeSec > 0 ? 1 / r.timeSec : 0;
     const metrics = [
       metric('Time per run', fmtTime(r.timeSec), `one ${p.unit}`),
-      metric('Rate', rate > 0 ? `${sig3(rate)} /s` : '-', `${p.unit}s per second`),
-      metric('Throughput', fmtOps(r.opsPerSec), `${sig3(p.totals.ops)} ops per run`),
-      p.totals.flops > 0 ? metric('Floating point', fmtFlops(r.flops), `${sig3(p.totals.flops)} FLOP per run`) : null,
+      metric('Rate', rate > 0 ? `${sig3(rate)} /s` : '-', `runs (one ${p.unit} each) per s`),
+      metric('Throughput', fmtOps(r.opsPerSec), `${fmtSI(p.totals.ops, 'ops')} per run`),
+      p.totals.flops > 0 ? metric('Floating point', fmtFlops(r.flops), `${fmtSI(p.totals.flops, 'FLOP')} per run`) : null,
       metric('Data moved', fmtRate(r.bytesPerSec), `${fmtBytes(p.totals.bytes)} per run`),
       metric('Power', fmtSI(r.powerW, 'W'), r.report.throttle > 0.02 ? `throttled ${fmtPct(r.report.throttle)}` : 'board'),
       metric('Energy per run', fmtSI(r.energyJ, 'J')),
@@ -703,7 +703,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
       return r >= 1.5 || r <= 1 / 1.5 ? ` (${r >= 1 ? fmtRatio(r) : `1/${fmtRatio(1 / r)}`})` : '';
     };
     const table = h('table', { class: 'px-table bl-table bl-cmp-table' },
-      h('thead', null, h('tr', null, h('th', null, 'Metric'), h('th', { class: 'px-num', style: `color:${SIDE_COLORS[0]}` }, `A · ${A.res.designName}`), h('th', { class: 'px-num', style: `color:${SIDE_COLORS[1]}` }, `B · ${B.res.designName}`), h('th', { class: 'px-num' }, 'B − A'), h('th', { class: 'px-num' }, 'B vs A'))),
+      h('thead', null, h('tr', null, h('th', null, 'Metric'), h('th', { class: 'px-num', style: `color:${SIDE_COLORS[0]}`, title: A.res.designName }, 'A'), h('th', { class: 'px-num', style: `color:${SIDE_COLORS[1]}`, title: B.res.designName }, 'B'), h('th', { class: 'px-num' }, 'B − A'), h('th', { class: 'px-num' }, 'B vs A'))),
       h('tbody', null, ...rows.map(([l, a, b, f, dir]) => h('tr', null,
         h('td', null, l), h('td', { class: 'px-num' }, f(a)), h('td', { class: 'px-num' }, f(b)),
         h('td', { class: `px-num ${tone(a, b, dir)}` }, deltaAbs(a, b, f)),
@@ -743,7 +743,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
         h('div', { class: 'bl-cmp-name', style: `color:${SIDE_COLORS[i]}` }, `${i ? 'B' : 'A'} · ${v.res.designName}`), floorplan(v.design, v.res.report, 220)))),
       utilLegend(),
     ]);
-    return [head, h('div', { class: 'bl-grid2' }, panel('Metrics', table), bnPanel), h('div', { class: 'bl-grid2' }, memPanel, floors)];
+    return [head, h('div', { class: 'bl-grid2' }, panel('Metrics', h('div', { class: 'bl-scroll-x' }, table)), bnPanel), h('div', { class: 'bl-grid2' }, memPanel, floors)];
   }
 
   // ---- sweep tab -------------------------------------------------------------------------------

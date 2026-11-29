@@ -86,6 +86,7 @@ export function prepare(w: RealWorkload, config: Config, precision: Precision, s
     full,
     traced,
     precision,
+    stretch: traced !== full && w.traceStretch ? w.traceStretch(config, traceCfg) : undefined,
     traits: w.traits?.(config),
   });
 

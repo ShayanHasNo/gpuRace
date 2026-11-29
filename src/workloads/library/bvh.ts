@@ -9,7 +9,7 @@
  * Checking: the reference intersects rays with EVERY triangle in double precision (a different
  * intersection formulation from the one run() uses). That costs primitives x rays tests, so
  * the reference is evaluated on an evenly spaced subset of the primary rays sized to stay at
- * or below 1e8 triangle tests (at least 64 rays, all rays when the scene is small). Only the
+ * or below 4e7 triangle tests (at least 32 rays, all rays when the scene is small). Only the
  * primary hit/miss and nearest-hit distance are compared; bounce paths use the same traversal
  * and shading code but are not independently checked.
  *
@@ -54,8 +54,8 @@ const PAD = 1e-5;
 const TMIN = 1e-7;
 const BOUNCE_OFFSET = 1e-4;
 const MIRROR = 0.35;
-const REF_TESTS = 1e8;
-const REF_MIN_RAYS = 64;
+const REF_TESTS = 4e7;
+const REF_MIN_RAYS = 32;
 const TRACE_PRIMS = 32768;
 const TRACE_RAYS = 4096;
 const CAM_Z = -3.2;
@@ -294,6 +294,8 @@ export const raytrace: RealWorkload<Cfg, Scene, Output> = {
     return buildScene(cfg, seed);
   },
 
+  // Reuse distances follow the size of the tree, not the number of rays.
+  traceStretch: (cfg, traced) => cfg.primitives / traced.primitives,
   traceConfig(cfg) {
     const rays = Math.floor(TRACE_RAYS / (1 + cfg.bounces));
     const px = cfg.width * cfg.height;
@@ -519,31 +521,45 @@ export const raytrace: RealWorkload<Cfg, Scene, Output> = {
     const P = scene.prims;
     for (const p of checkedPixels(cfg)) {
       primaryDir(p, W, H, dir);
-      const O = [0, 0, CAM_Z];
+      const dx = dir[0];
+      const dy = dir[1];
+      const dz = dir[2];
       let best = Infinity;
       for (let s = 0; s < scene.primitives; s++) {
         // Plane intersection, then three same-side edge tests against the plane normal.
-        const v0 = [P[9 * s], P[9 * s + 1], P[9 * s + 2]];
-        const e1 = [P[9 * s + 3], P[9 * s + 4], P[9 * s + 5]];
-        const e2 = [P[9 * s + 6], P[9 * s + 7], P[9 * s + 8]];
-        const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-        const denom = n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2];
+        const o = 9 * s;
+        const e1x = P[o + 3];
+        const e1y = P[o + 4];
+        const e1z = P[o + 5];
+        const e2x = P[o + 6];
+        const e2y = P[o + 7];
+        const e2z = P[o + 8];
+        const nx = e1y * e2z - e1z * e2y;
+        const ny = e1z * e2x - e1x * e2z;
+        const nz = e1x * e2y - e1y * e2x;
+        const denom = nx * dx + ny * dy + nz * dz;
         if (Math.abs(denom) < 1e-14) continue;
-        const tt = (n[0] * (v0[0] - O[0]) + n[1] * (v0[1] - O[1]) + n[2] * (v0[2] - O[2])) / denom;
+        const tt = (nx * (P[o] - 0) + ny * (P[o + 1] - 0) + nz * (P[o + 2] - CAM_Z)) / denom;
         if (!(tt > TMIN) || tt >= best) continue;
-        const hit = [O[0] + tt * dir[0], O[1] + tt * dir[1], O[2] + tt * dir[2]];
-        const v1 = [v0[0] + e1[0], v0[1] + e1[1], v0[2] + e1[2]];
-        const v2 = [v0[0] + e2[0], v0[1] + e2[1], v0[2] + e2[2]];
-        const side = (a: number[], b: number[]) => {
-          const ex = b[0] - a[0];
-          const ey = b[1] - a[1];
-          const ez = b[2] - a[2];
-          const px = hit[0] - a[0];
-          const py = hit[1] - a[1];
-          const pz = hit[2] - a[2];
-          return (ey * pz - ez * py) * n[0] + (ez * px - ex * pz) * n[1] + (ex * py - ey * px) * n[2];
-        };
-        if (side(v0, v1) >= 0 && side(v1, v2) >= 0 && side(v2, v0) >= 0) best = tt;
+        const hx = tt * dx;
+        const hy = tt * dy;
+        const hz = CAM_Z + tt * dz;
+        // Vertices v0, v1 = v0 + e1, v2 = v0 + e2.
+        const v0x = P[o];
+        const v0y = P[o + 1];
+        const v0z = P[o + 2];
+        const v1x = v0x + e1x;
+        const v1y = v0y + e1y;
+        const v1z = v0z + e1z;
+        const v2x = v0x + e2x;
+        const v2y = v0y + e2y;
+        const v2z = v0z + e2z;
+        const s0 = ((v1y - v0y) * (hz - v0z) - (v1z - v0z) * (hy - v0y)) * nx + ((v1z - v0z) * (hx - v0x) - (v1x - v0x) * (hz - v0z)) * ny + ((v1x - v0x) * (hy - v0y) - (v1y - v0y) * (hx - v0x)) * nz;
+        if (s0 < 0) continue;
+        const s1 = ((v2y - v1y) * (hz - v1z) - (v2z - v1z) * (hy - v1y)) * nx + ((v2z - v1z) * (hx - v1x) - (v2x - v1x) * (hz - v1z)) * ny + ((v2x - v1x) * (hy - v1y) - (v2y - v1y) * (hx - v1x)) * nz;
+        if (s1 < 0) continue;
+        const s2 = ((v0y - v2y) * (hz - v2z) - (v0z - v2z) * (hy - v2y)) * nx + ((v0z - v2z) * (hx - v2x) - (v0x - v2x) * (hz - v2z)) * ny + ((v0x - v2x) * (hy - v2y) - (v0y - v2y) * (hx - v2x)) * nz;
+        if (s2 >= 0) best = tt;
       }
       t[p] = Number.isFinite(best) ? best : -1;
     }

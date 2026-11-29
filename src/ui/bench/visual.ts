@@ -45,8 +45,8 @@ const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(pr
 // matrices
 // ---------------------------------------------------------------------------
 
-const GRID_MAX = 96;
-const BOX = 192;
+const GRID_MAX = 64;
+const BOX = 136;
 
 function heatCanvas(m: MatrixView): { canvas: HTMLCanvasElement; k: number; ds: ReturnType<typeof downsampleAbs>; max: number } {
   const ds = downsampleAbs(m, GRID_MAX);
@@ -92,10 +92,10 @@ function matricesVisual(v: Extract<Visual, { kind: 'matrices' }>): VisualEl {
     const over = canvasPx(W, H, W, H, 'bl-pix bl-over');
     const label = key === 'a' ? 'A' : key === 'b' ? 'B' : 'C = A × B';
     const ds = hc.ds;
-    const sub = ds.rows < m.rows ? `${m.rows}×${m.cols}, shown ${ds.rows}×${ds.cols} (mean |x|)` : `${m.rows}×${m.cols}`;
+    const sub = ds.rows < m.rows ? `${m.rows}×${m.cols} (shown ${ds.rows}×${ds.cols}, mean |x|)` : `${m.rows}×${m.cols}`;
     const el = h('figure', { class: 'bl-fig' },
       h('div', { class: 'bl-stack', style: `width:${W}px;height:${H}px` }, hc.canvas, over),
-      h('figcaption', null, h('b', null, label), ` ${sub} · max |x| ≈ ${sig3(hc.max)}`));
+      h('figcaption', { style: `max-width:${Math.max(W, 136)}px` }, h('b', null, label), ` ${sub}`, h('br'), `|x| scale 0 … ${sig3(hc.max)}`));
     return { el, over, W, H };
   });
 

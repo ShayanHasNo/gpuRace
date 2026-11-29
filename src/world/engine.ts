@@ -66,6 +66,11 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
   canvas.style.touchAction = 'none';
   canvas.setAttribute('aria-label', 'Office. Move with WASD or arrow keys, E to use, or tap to walk.');
   root.appendChild(canvas);
+  // read-only probe for automated checks (not part of the WorldHandle contract)
+  (canvas as unknown as { worldProbe: () => unknown }).worldProbe = () => ({
+    x: player.x, y: player.y, dir: player.dir, room: roomId, paused,
+    target: target ? (target.kind === 'object' ? target.obj.id : `npc:${target.actor.spec.id}`) : null,
+  });
   const ctx = canvas.getContext('2d', { alpha: false })!;
   let scale = 1; // device pixels per logical pixel
   let viewW = 0, viewH = 0; // logical px

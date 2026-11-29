@@ -44,7 +44,7 @@ function build(spec: ObjSpec, o: WorldObject, f: Dir, v: number): Built {
 export function drawObjectArt(ctx: Ctx, obj: WorldObject, tick: number, state: ObjectState): void {
   const spec = SPECS[obj.kind as ObjectKind];
   if (!spec) return;
-  const f: Dir = spec.facings ? (obj.facing ?? 'up') : 'up';
+  const f: Dir = spec.facings ? (obj.facing ?? (obj.kind === 'sofa' || obj.kind === 'chair' ? 'down' : 'up')) : 'up';
   const hv = idHash(obj.id);
   const v = spec.variants && spec.variants > 1 ? hv % spec.variants : 0;
   const key = `${obj.kind}|${obj.w}x${obj.h}|${f}|${v}`;

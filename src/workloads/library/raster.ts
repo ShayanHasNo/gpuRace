@@ -167,6 +167,8 @@ export const rasterize: RealWorkload<Cfg, Scene, Uint8ClampedArray> = {
     return scene;
   },
 
+  // The texture and triangle sizes are the same in the traced run; only the screen shrinks.
+  traceStretch: () => 1,
   traceConfig(cfg) {
     const pixels = cfg.width * cfg.height;
     if (pixels <= TRACE_PIXELS) return cfg;

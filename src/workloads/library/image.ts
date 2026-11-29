@@ -462,6 +462,8 @@ export const convolve: RealWorkload<ConvCfg, Uint8ClampedArray, Uint8ClampedArra
     'Slides a small kernel (blur, sharpen, edge detection, emboss) over every pixel of an image, in 32 x 32 tiles. Each output needs k x k multiply-accumulates over rows of neighbours, so it stresses vector throughput and how well a few image rows stay in cache; a separable kernel trades arithmetic for an extra memory pass.',
   unit: 'image',
   floatingPoint: true,
+  // Tiles and kernels keep their size as the image grows; only the amount of work scales.
+  traceStretch: () => 1,
   precisions: ['fp32', 'fp16', 'int8'],
   params: [
     ...dimParams(),
@@ -659,6 +661,8 @@ export const resize: RealWorkload<ResizeCfg, Uint8ClampedArray, Uint8ClampedArra
     'Resamples an image to a new size, blending the four nearest source pixels per output pixel. This is filtered texture sampling: it leans on texture units, and shrinking makes the source reads scattered while enlarging reads them in runs.',
   unit: 'image',
   floatingPoint: true,
+  // Tiles and kernels keep their size as the image grows; only the amount of work scales.
+  traceStretch: () => 1,
   precisions: ['fp32', 'fp16', 'int8'],
   params: [
     ...dimParams(),
@@ -829,6 +833,8 @@ export const colorConvert: RealWorkload<ColorCfg, Uint8ClampedArray, Uint8Clampe
     'Converts every pixel from RGB to YCbCr (optionally through a gamma lookup table first). Each pixel is independent and read once, so it is a pure streaming job limited by memory bandwidth and vector throughput, with almost no cache reuse.',
   unit: 'image',
   floatingPoint: true,
+  // Tiles and kernels keep their size as the image grows; only the amount of work scales.
+  traceStretch: () => 1,
   precisions: ['fp32', 'fp16', 'int8'],
   params: [
     ...dimParams(),
@@ -970,6 +976,8 @@ export const threshold: RealWorkload<ThresholdCfg, Uint8ClampedArray, ThresholdO
     'Computes each pixel\'s brightness and turns it black or white depending on whether it is above a cutoff. The arithmetic is trivial; the data-dependent branch per pixel is what hurts, especially on noisy images where the outcome is close to a coin flip.',
   unit: 'image',
   floatingPoint: true,
+  // Tiles and kernels keep their size as the image grows; only the amount of work scales.
+  traceStretch: () => 1,
   precisions: ['fp32', 'fp16', 'int8'],
   params: [
     ...dimParams(),
@@ -1141,6 +1149,8 @@ export const alphaBlend: RealWorkload<BlendCfg, BlendInput, Uint8ClampedArray> =
     'Mixes two images using a per-pixel alpha mask, as when compositing layers. Three streams are read and one written for a handful of arithmetic operations per pixel, so memory bandwidth, not arithmetic, sets the speed.',
   unit: 'image',
   floatingPoint: true,
+  // Tiles and kernels keep their size as the image grows; only the amount of work scales.
+  traceStretch: () => 1,
   precisions: ['fp32', 'fp16', 'int8'],
   params: [
     ...dimParams(),
@@ -1257,6 +1267,8 @@ export const histogramEqualize: RealWorkload<BaseCfg, Uint8ClampedArray, Uint8Cl
     'Stretches an image\'s contrast: count how many pixels have each brightness (a 256-bin histogram), run a prefix sum over the bins, then remap every pixel through the resulting table. The histogram is scattered, data-dependent table traffic and the prefix sum is serial, so it rewards fast small-table access and punishes wide, deep pipelines.',
   unit: 'image',
   floatingPoint: false,
+  // Tiles and kernels keep their size as the image grows; only the amount of work scales.
+  traceStretch: () => 1,
   precisions: ['fp32', 'fp16', 'int8'],
   params: [...dimParams(), patternParam()],
 

@@ -20,7 +20,7 @@ const shoeDk = mix(PAL.bg0, PAL.cu0, 0.5);
 export const LOOK_DEFS: Look[] = [
   { skin: S2, hair: HAIR_DARK, style: 'short', kind: 'coat', top: mix(PAL.white, PAL.ink4, 0.4), accent: PAL.si4, under: mix(PAL.teal, PAL.bg3, 0.4), pants: mix(PAL.bg3, PAL.ink0, 0.5), shoes: shoeDk, strap: true },
   { skin: S1, hair: PAL.cu1, style: 'long', kind: 'hoodie', top: mix(PAL.teal, PAL.bg3, 0.4), accent: PAL.tealHi, under: PAL.ink3, pants: PAL.ink0, shoes: PAL.ink3 },
-  { skin: S3, hair: PAL.bg0, style: 'curly', kind: 'shirt', top: mix(PAL.volt4, PAL.ink3, 0.35), accent: PAL.heat1, under: PAL.ink4, pants: PAL.volt0, shoes: shoeDk, glasses: true },
+  { skin: S3, hair: mix(PAL.ink0, PAL.bg0, 0.45), style: 'curly', kind: 'shirt', top: mix(PAL.volt4, PAL.ink3, 0.35), accent: PAL.heat1, under: PAL.ink4, pants: PAL.volt0, shoes: shoeDk, glasses: true },
   { skin: S4, hair: shade(PAL.heat2, -0.25), style: 'pony', kind: 'sweater', top: mix(PAL.cu3, PAL.cu2, 0.45), accent: PAL.au, under: PAL.ink4, pants: mix(PAL.cu0, PAL.ink0, 0.5), shoes: PAL.cu0 },
   { skin: S2, hair: mix(PAL.au, PAL.cu3, 0.4), style: 'crop', kind: 'polo', top: mix(PAL.si3, PAL.si4, 0.4), accent: PAL.ink4, under: PAL.ink4, pants: PAL.ink1, shoes: shoeDk, beard: true },
   { skin: S5, hair: PAL.ink3, style: 'bun', kind: 'cardigan', top: mix(PAL.violet, PAL.bg3, 0.5), accent: PAL.violet, under: PAL.ink4, pants: PAL.ink0, shoes: PAL.ink2, glasses: true },

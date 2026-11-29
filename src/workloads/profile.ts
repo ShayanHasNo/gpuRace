@@ -68,6 +68,8 @@ export interface ProfileInput {
   /** Recorder from the traced run; the same object as `full` when the full run was traced. */
   traced: Recorder;
   precision: Precision;
+  /** Factor applied to the traced curve's cache sizes; default is the working-set ratio. */
+  stretch?: number;
   traits?: Traits;
 }
 
@@ -93,7 +95,7 @@ export function buildDescriptor(input: ProfileInput): Workload {
 
   // The traced run may be a scaled-down problem: stretch its curve to the full working set.
   const ws = Math.max(LINE_BYTES, full.workingSetBytes);
-  const scale = ws / Math.max(LINE_BYTES, traced.workingSetBytes);
+  const scale = input.stretch ?? ws / Math.max(LINE_BYTES, traced.workingSetBytes);
   const curve = missCurve(traced).map((p) => ({ bytes: p.bytes * scale, miss: p.miss }));
 
   const tasks = Math.max(1, full.taskCount);

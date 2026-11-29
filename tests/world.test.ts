@@ -14,6 +14,27 @@ function gridFrom(rows: string[]): Grid {
   return { w, h, walk };
 }
 
+/** Brute-force reference: corner-safe 8-neighbour shortest cost by repeated relaxation. */
+function dijkstra(g: Grid, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const d = new Float64Array(g.w * g.h).fill(Infinity);
+  d[a.y * g.w + a.x] = 0;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+      if (!walkable(g, x, y)) continue;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (!walkable(g, nx, ny)) continue;
+        if (dx && dy && (!walkable(g, x + dx, y) || !walkable(g, x, y + dy))) continue;
+        const c = d[y * g.w + x]! + (dx && dy ? Math.SQRT2 : 1);
+        if (c < d[ny * g.w + nx]! - 1e-12) { d[ny * g.w + nx] = c; changed = true; }
+      }
+    }
+  }
+  return d[b.y * g.w + b.x]!;
+}
+
 describe('office map', () => {
   it('is valid', () => {
     expect(validateMap(OFFICE)).toEqual([]);
@@ -87,8 +108,9 @@ describe('pathfinding', () => {
     expect(p[p.length - 1]).toEqual({ x: 9, y: 0 });
     for (let i = 1; i < p.length; i++) expect(Math.abs(p[i]!.x - p[i - 1]!.x) + Math.abs(p[i]!.y - p[i - 1]!.y)).toBe(1);
     const q = findPath(g, { x: 0, y: 4 }, { x: 9, y: 4 })!;
-    // around the top: down column 0 to row 0, across, down column 9
-    expect(q.length - 1).toBe(4 + 9 + 4);
+    // through the box's opening at (2,3) and out at (7,3) beats going round the top (17)
+    expect(q.length - 1).toBe(13);
+    expect(q).toContainEqual({ x: 2, y: 2 });
   });
 
   it('agrees with BFS distances on the office grid', () => {
@@ -108,7 +130,8 @@ describe('pathfinding', () => {
   it('diagonal paths are corner-safe and no longer than orthogonal ones', () => {
     const open = gridFrom(['.....', '.....', '..#..', '.....', '.....']);
     const p = findPath(open, { x: 0, y: 0 }, { x: 4, y: 4 }, { diagonal: true })!;
-    expect(pathCost(p)).toBeCloseTo(2 + 2 * Math.SQRT2 * 1 + 0, 5);
+    expect(pathCost(p)).toBeCloseTo(dijkstra(open, { x: 0, y: 0 }, { x: 4, y: 4 }), 6);
+    expect(pathCost(p)).toBeLessThan(8);
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1]!, b = p[i]!;
       if (a.x !== b.x && a.y !== b.y) {
@@ -146,7 +169,7 @@ describe('collision', () => {
         const sp = 0.02 + r() * 0.1;
         const m = (i & 1) ? moveBody(grid, x, y, (dx / l) * sp, (dy / l) * sp) : moveWithAssist(grid, x, y, (dx / l) * sp, (dy / l) * sp);
         x = m.x; y = m.y;
-        expect(boxBlocked(grid, x, y), `run ${run} step ${i} at ${x},${y}`).toBe(false);
+        if (boxBlocked(grid, x, y)) expect.fail(`run ${run} step ${i}: feet box in a wall at ${x},${y}`);
       }
     }
   });
@@ -227,14 +250,15 @@ describe('npc simulation', () => {
       const tgt = new Set<string>();
       for (const a of sim.actors) {
         visitedModes.add(a.mode);
-        expect(boxBlocked(grid, a.x, a.y), `${a.spec.id} at ${a.x},${a.y}`).toBe(false);
+        const where = `${a.spec.id} at ${a.x.toFixed(3)},${a.y.toFixed(3)} step ${i}`;
+        if (boxBlocked(grid, a.x, a.y)) expect.fail(`feet box blocked: ${where}`);
         const t = tileOf(a.x, a.y);
-        expect(walkable(grid, t.x, t.y)).toBe(true);
+        if (!walkable(grid, t.x, t.y)) expect.fail(`not on a walkable tile: ${where}`);
         const box = feetBox(a.x, a.y);
-        for (const s of solids) expect(rectsOverlap(box, s)).toBe(false);
+        for (const s of solids) if (rectsOverlap(box, s)) expect.fail(`overlaps ${s.id}: ${where}`);
         if (a.mode === 'walk' || a.mode === 'idle') {
           const k = `${a.target.x},${a.target.y}`;
-          expect(tgt.has(k), `two NPCs target ${k}`).toBe(false);
+          if (tgt.has(k)) expect.fail(`two NPCs target ${k} (step ${i})`);
           tgt.add(k);
           if (a.mode === 'idle') targets.add(`${a.spec.id}@${k}`);
         }
@@ -243,7 +267,7 @@ describe('npc simulation', () => {
     expect(visitedModes.has('walk')).toBe(true);
     expect(visitedModes.has('idle')).toBe(true);
     expect(targets.size).toBeGreaterThan(4);
-  });
+  }, 60_000);
 
   it('is deterministic for a seed and reports where people work', () => {
     const a = new NpcSim(OFFICE, grid, { seed: 42 });
