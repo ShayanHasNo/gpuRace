@@ -1,56 +1,60 @@
-/** gpuRace master palette: one cohesive ~40 colour set used by every renderer and the DOM kit. */
+/**
+ * gpuRace master palette, used by every renderer and the DOM kit.
+ * PCB colourway: solder-mask greens, copper and gold, silkscreen off-white. Deliberately low
+ * contrast and desaturated so long sessions are easy on the eyes; no pure black or white.
+ */
 
 export const PAL = {
-  // backgrounds (dark blue-black)
-  void: '#07090f',
-  bg0: '#0b1018',
-  bg1: '#111a26',
-  bg2: '#18242f',
-  bg3: '#213140',
+  // backgrounds (solder-mask green)
+  void: '#12201b',
+  bg0: '#172a23',
+  bg1: '#1d342b',
+  bg2: '#244034',
+  bg3: '#2d4f40',
   // silicon greens / teals
-  si0: '#0f2b2a',
-  si1: '#154240',
-  si2: '#1d5f52',
-  si3: '#2a8366',
-  si4: '#43b07a',
-  si5: '#7fdc9a',
-  teal: '#2fb8b0',
-  tealHi: '#8ff0e0',
+  si0: '#1f3d33',
+  si1: '#285043',
+  si2: '#336752',
+  si3: '#428262',
+  si4: '#5e9f77',
+  si5: '#8fbf98',
+  teal: '#4f9c94',
+  tealHi: '#9fd0c4',
   // copper / gold
-  cu0: '#3b2418',
-  cu1: '#6b3d22',
-  cu2: '#a8602d',
-  cu3: '#d98a3d',
-  au: '#f0c45a',
-  auHi: '#fbe69b',
+  cu0: '#3f2e22',
+  cu1: '#6a4a30',
+  cu2: '#9a6a3e',
+  cu3: '#c08a52',
+  au: '#d4b468',
+  auHi: '#e8d6a0',
   // warm heat ramp
-  heat0: '#5a1f3a',
-  heat1: '#9a2e48',
-  heat2: '#d64550',
-  heat3: '#f2753a',
-  heat4: '#ffb03b',
-  heat5: '#fff0a0',
+  heat0: '#5c3040',
+  heat1: '#8a4048',
+  heat2: '#b85a50',
+  heat3: '#d08050',
+  heat4: '#dca860',
+  heat5: '#eadcaa',
   // cool voltage ramp
-  volt0: '#14234f',
-  volt1: '#1f3f8a',
-  volt2: '#2e6cc4',
-  volt3: '#3fa0e6',
-  volt4: '#7fd4f5',
-  volt5: '#d4f6ff',
-  // UI neutrals
-  ink0: '#2b3846',
-  ink1: '#44566a',
-  ink2: '#6b7f94',
-  ink3: '#98aabb',
-  ink4: '#c8d4de',
-  white: '#f2f7fa',
+  volt0: '#23384a',
+  volt1: '#2f5068',
+  volt2: '#40708c',
+  volt3: '#5a94ac',
+  volt4: '#8cbccb',
+  volt5: '#c8e0e2',
+  // UI neutrals (silkscreen)
+  ink0: '#35493f',
+  ink1: '#4b6356',
+  ink2: '#6f8a7b',
+  ink3: '#98ad9f',
+  ink4: '#c0cfc2',
+  white: '#e2e8d8',
   // accents
-  good: '#5fd97a',
-  warn: '#ffc83d',
-  bad: '#ff4f5e',
-  info: '#4fb0ff',
-  violet: '#9a7cf0',
-  magenta: '#e060b0',
+  good: '#7cc086',
+  warn: '#d9b45a',
+  bad: '#d0685f',
+  info: '#6aa6c4',
+  violet: '#9486c4',
+  magenta: '#c078a4',
 } as const;
 
 export type PalName = keyof typeof PAL;

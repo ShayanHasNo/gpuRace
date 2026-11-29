@@ -1,0 +1,75 @@
+/* Research screen: a tech tree drawn like PCB traces. Colours come from the --c-* palette variables only. */
+.rs-root { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 4px; color: var(--c-ink4); }
+.rs-head { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.rs-head .px-stat { min-width: 110px; }
+.rs-head .px-stat-value { color: var(--c-ink4); font-size: 20px; }
+.rs-head .px-stat.px-tone-gold .px-stat-value { color: var(--c-au); }
+.rs-project { flex: 1 1 320px; min-width: 260px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 10px; background: var(--c-bg0); box-shadow: var(--bevel-out); margin: var(--px); }
+.rs-project .rs-project-name { font-size: 18px; color: var(--c-ink4); }
+.rs-project .rs-project-sub { font-size: 13px; color: var(--c-ink2); }
+.rs-label { font-family: var(--font-head); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-ink2); }
+.rs-main { flex: 1; min-height: 0; display: flex; gap: 6px; }
+.rs-scroll { flex: 1; min-width: 0; overflow: auto; position: relative; background: var(--c-void); box-shadow: var(--bevel-out), inset 0 0 0 var(--px) var(--c-bg1); margin: var(--px); }
+.rs-canvas { position: relative; }
+.rs-band { position: absolute; left: 0; right: 0; background: var(--c-bg0); }
+.rs-band.rs-alt { background: var(--c-bg1); }
+.rs-band-label { position: sticky; left: 0; display: inline-block; z-index: 5; max-width: 104px; margin: 4px 0 0 4px; padding: 4px 6px 3px; font-family: var(--font-head); font-size: 10px; line-height: 1.3; letter-spacing: 1px; text-transform: uppercase; color: var(--c-ink3); background: var(--c-bg3); box-shadow: 2px 2px 0 0 var(--c-void); }
+.rs-ruler { position: absolute; left: 0; top: 0; height: 22px; right: 0; background: var(--c-bg2); box-shadow: inset 0 calc(var(--px) * -1) 0 0 var(--c-void); z-index: 3; }
+.rs-tick { position: absolute; top: 0; bottom: 0; border-left: var(--px) solid var(--c-ink0); padding: 5px 0 0 5px; font-family: var(--font-head); font-size: 10px; color: var(--c-ink2); }
+.rs-gridline { position: absolute; top: 22px; bottom: 0; width: var(--px); background: var(--c-ink0); opacity: .35; }
+.rs-now { position: absolute; top: 0; bottom: 0; width: var(--px); background: var(--c-au); opacity: .5; z-index: 2; }
+.rs-now-tag { position: absolute; top: 24px; font-family: var(--font-head); font-size: 10px; color: var(--c-au); background: var(--c-void); padding: 2px 4px; z-index: 4; }
+.rs-svg { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; shape-rendering: crispEdges; }
+.rs-trace { fill: none; stroke-width: 2; stroke: var(--c-ink0); stroke-linejoin: miter; }
+.rs-trace.rs-live { stroke: var(--c-cu2); }
+.rs-trace.rs-ok { stroke: var(--c-si3); }
+.rs-trace.rs-hot { stroke: var(--c-au); stroke-width: 3; }
+.rs-pad { fill: var(--c-ink0); }
+.rs-pad.rs-live { fill: var(--c-cu3); }
+.rs-pad.rs-ok { fill: var(--c-si4); }
+.rs-pad.rs-hot { fill: var(--c-au); }
+
+.rs-node {
+  position: absolute; z-index: 2; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left;
+  padding: 3px 8px 3px 9px; margin: 0; border: 0; border-radius: 0; cursor: pointer; overflow: hidden;
+  font-family: var(--font-ui); color: var(--c-ink4); background: var(--c-bg2);
+  box-shadow: inset 0 0 0 var(--px) var(--c-cu1);
+}
+.rs-node:hover { background: var(--c-bg3); }
+.rs-node:focus-visible { outline: 2px solid var(--c-auHi); outline-offset: 2px; }
+.rs-node .rs-n-name { font-size: 14px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-node .rs-n-sub { font-family: var(--font-head); font-size: 9px; letter-spacing: 1px; color: var(--c-ink2); text-transform: uppercase; white-space: nowrap; }
+.rs-node.rs-st-done { background: var(--c-si1); box-shadow: inset 0 0 0 var(--px) var(--c-si3); }
+.rs-node.rs-st-done .rs-n-sub { color: var(--c-si5); }
+.rs-node.rs-st-active { background: var(--c-bg3); box-shadow: inset 0 0 0 var(--px) var(--c-au); }
+.rs-node.rs-st-active .rs-n-sub { color: var(--c-au); }
+.rs-node.rs-st-queued { background: var(--c-volt0); box-shadow: inset 0 0 0 var(--px) var(--c-volt2); }
+.rs-node.rs-st-queued .rs-n-sub { color: var(--c-volt4); }
+.rs-node.rs-st-available { background: var(--c-bg2); box-shadow: inset 0 0 0 var(--px) var(--c-cu3); }
+.rs-node.rs-st-locked-prereq { background: var(--c-bg0); color: var(--c-ink2); box-shadow: inset 0 0 0 var(--px) var(--c-ink1); }
+.rs-node.rs-st-locked-era { background: var(--c-void); color: var(--c-ink1); box-shadow: inset 0 0 0 var(--px) var(--c-ink0); }
+.rs-node.rs-st-locked-era .rs-n-sub, .rs-node.rs-st-locked-prereq .rs-n-sub { color: var(--c-ink1); }
+.rs-node.rs-sel { box-shadow: inset 0 0 0 var(--px) var(--c-auHi), 0 0 0 var(--px) var(--c-void); }
+.rs-node .rs-n-prog { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--c-au); }
+.rs-node .rs-n-badge { position: absolute; right: 4px; top: 3px; min-width: 16px; text-align: center; padding: 1px 3px 0; font-family: var(--font-head); font-size: 10px; background: var(--c-volt2); color: var(--c-white); }
+.rs-node .rs-n-mark { position: absolute; right: 4px; top: 3px; width: 8px; height: 8px; background: var(--c-si4); }
+
+.rs-side { width: 330px; flex: none; display: flex; flex-direction: column; min-height: 0; }
+.rs-side .px-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.rs-side .px-panel-body { overflow-y: auto; min-height: 0; flex: 1; }
+.rs-d-name { font-size: 20px; color: var(--c-ink4); line-height: 1.1; }
+.rs-d-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.rs-d-desc { font-size: 15px; color: var(--c-ink3); line-height: 1.3; }
+.rs-d-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.rs-d-list li { padding-left: 12px; position: relative; color: var(--c-ink3); }
+.rs-d-list li::before { content: ''; position: absolute; left: 0; top: 6px; width: 6px; height: 6px; background: var(--c-cu3); }
+.rs-d-list li.rs-pre { cursor: pointer; }
+.rs-d-list li.rs-pre:hover { color: var(--c-ink4); }
+.rs-d-list li.rs-pre.rs-met::before { background: var(--c-si4); }
+.rs-d-list li.rs-pre.rs-unmet::before { background: var(--c-heat2); }
+.rs-d-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 14px; }
+.rs-d-kv span:nth-child(odd) { color: var(--c-ink2); }
+.rs-d-actions { display: flex; flex-wrap: wrap; gap: 2px; }
+.rs-hint { font-size: 13px; color: var(--c-ink2); }
+.rs-empty { color: var(--c-ink2); font-size: 15px; }
+.px-chip.rs-chip-cat { --tone: var(--c-ink2); }

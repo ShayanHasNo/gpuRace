@@ -1,0 +1,123 @@
+import { TECH } from '../src/sim/catalog';
+import { starterDesign } from '../src/sim/presets';
+import { evaluate } from '../src/sim/evaluate';
+import { WORKLOAD_BY_ID } from '../src/sim/workloads';
+import type {
+  Block,
+  ComputeBlock,
+  EvalContext,
+  GpuDesign,
+  PackageConfig,
+  Report,
+  UnitKind,
+} from '../src/sim/types';
+
+export { TECH, starterDesign, WORKLOAD_BY_ID };
+
+export function ctx(over: Partial<EvalContext> = {}): EvalContext {
+  return { tech: TECH, swBudget: 0.2, maturity: 0.3, seed: 1, ...over };
+}
+
+export function clone<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x)) as T;
+}
+
+export function run(design: GpuDesign, workload: string, c: EvalContext = ctx()): Report {
+  return evaluate(design, WORKLOAD_BY_ID[workload], c);
+}
+
+export function block<T extends Block = Block>(d: GpuDesign, id: string): T {
+  const b = d.blocks.find((x) => x.id === id);
+  if (!b) throw new Error(`no block ${id}`);
+  return b as T;
+}
+
+export function blockReport(r: Report, id: string) {
+  const b = r.blocks.find((x) => x.id === id);
+  if (!b) throw new Error(`no block report ${id}`);
+  return b;
+}
+
+/** Returns a copy of the design with block `id` patched. */
+export function withBlock(d: GpuDesign, id: string, patch: Record<string, unknown>): GpuDesign {
+  const out = clone(d);
+  Object.assign(block(out, id), patch);
+  return out;
+}
+
+export function withUnits(d: GpuDesign, id: string, units: Partial<Record<UnitKind, number>>): GpuDesign {
+  const out = clone(d);
+  const b = block<ComputeBlock>(out, id);
+  b.units = { ...b.units, ...units };
+  return out;
+}
+
+export function withPkg(d: GpuDesign, patch: Partial<PackageConfig>): GpuDesign {
+  const out = clone(d);
+  Object.assign(out.pkg, patch);
+  return out;
+}
+
+export function withoutBlock(d: GpuDesign, id: string): GpuDesign {
+  const out = clone(d);
+  out.blocks = out.blocks.filter((b) => b.id !== id);
+  out.links = out.links.filter((l) => l.a !== id && l.b !== id);
+  return out;
+}
+
+export function withLinks(d: GpuDesign, links: GpuDesign['links']): GpuDesign {
+  const out = clone(d);
+  out.links = clone(links);
+  return out;
+}
+
+export function setLanes(d: GpuDesign, a: string, b: string, lanes: number): GpuDesign {
+  const out = clone(d);
+  const l = out.links.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  if (!l) throw new Error(`no link ${a}-${b}`);
+  l.lanes = lanes;
+  return out;
+}
+
+/** Applies a patch to every block of a kind. */
+export function mapKind(d: GpuDesign, kind: Block['kind'], patch: Record<string, unknown>): GpuDesign {
+  const out = clone(d);
+  for (const b of out.blocks) if (b.kind === kind) Object.assign(b, patch);
+  return out;
+}
+
+export function scaleDie(d: GpuDesign, dw: number, dh: number): GpuDesign {
+  const out = clone(d);
+  out.dieW += dw;
+  out.dieH += dh;
+  return out;
+}
+
+export function setVoltage(d: GpuDesign, v: number): GpuDesign {
+  return mapKind(d, 'power', { voltage: v });
+}
+
+export function setFocus(d: GpuDesign, focus: Partial<GpuDesign['software']['focus']>): GpuDesign {
+  const out = clone(d);
+  out.software.focus = { shader: 0, batch: 0, hints: 0, locality: 0, ...focus };
+  return out;
+}
+
+export function errorCodes(r: { issues: { severity: string; code: string }[] }): string[] {
+  return r.issues.filter((i) => i.severity === 'error').map((i) => i.code);
+}
+export function warnCodes(r: { issues: { severity: string; code: string }[] }): string[] {
+  return r.issues.filter((i) => i.severity === 'warning').map((i) => i.code);
+}
+
+/** Small seeded PRNG for tests (mulberry32). */
+export function rng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

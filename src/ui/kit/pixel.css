@@ -1,48 +1,48 @@
 /* gpuRace pixel UI kit. Palette variables mirror src/render/palette.ts (kit.ts re-applies them at runtime). */
 :root {
-  --c-void: #07090f;
-  --c-bg0: #0b1018;
-  --c-bg1: #111a26;
-  --c-bg2: #18242f;
-  --c-bg3: #213140;
-  --c-si0: #0f2b2a;
-  --c-si1: #154240;
-  --c-si2: #1d5f52;
-  --c-si3: #2a8366;
-  --c-si4: #43b07a;
-  --c-si5: #7fdc9a;
-  --c-teal: #2fb8b0;
-  --c-tealHi: #8ff0e0;
-  --c-cu0: #3b2418;
-  --c-cu1: #6b3d22;
-  --c-cu2: #a8602d;
-  --c-cu3: #d98a3d;
-  --c-au: #f0c45a;
-  --c-auHi: #fbe69b;
-  --c-heat0: #5a1f3a;
-  --c-heat1: #9a2e48;
-  --c-heat2: #d64550;
-  --c-heat3: #f2753a;
-  --c-heat4: #ffb03b;
-  --c-heat5: #fff0a0;
-  --c-volt0: #14234f;
-  --c-volt1: #1f3f8a;
-  --c-volt2: #2e6cc4;
-  --c-volt3: #3fa0e6;
-  --c-volt4: #7fd4f5;
-  --c-volt5: #d4f6ff;
-  --c-ink0: #2b3846;
-  --c-ink1: #44566a;
-  --c-ink2: #6b7f94;
-  --c-ink3: #98aabb;
-  --c-ink4: #c8d4de;
-  --c-white: #f2f7fa;
-  --c-good: #5fd97a;
-  --c-warn: #ffc83d;
-  --c-bad: #ff4f5e;
-  --c-info: #4fb0ff;
-  --c-violet: #9a7cf0;
-  --c-magenta: #e060b0;
+  --c-void: #12201b;
+  --c-bg0: #172a23;
+  --c-bg1: #1d342b;
+  --c-bg2: #244034;
+  --c-bg3: #2d4f40;
+  --c-si0: #1f3d33;
+  --c-si1: #285043;
+  --c-si2: #336752;
+  --c-si3: #428262;
+  --c-si4: #5e9f77;
+  --c-si5: #8fbf98;
+  --c-teal: #4f9c94;
+  --c-tealHi: #9fd0c4;
+  --c-cu0: #3f2e22;
+  --c-cu1: #6a4a30;
+  --c-cu2: #9a6a3e;
+  --c-cu3: #c08a52;
+  --c-au: #d4b468;
+  --c-auHi: #e8d6a0;
+  --c-heat0: #5c3040;
+  --c-heat1: #8a4048;
+  --c-heat2: #b85a50;
+  --c-heat3: #d08050;
+  --c-heat4: #dca860;
+  --c-heat5: #eadcaa;
+  --c-volt0: #23384a;
+  --c-volt1: #2f5068;
+  --c-volt2: #40708c;
+  --c-volt3: #5a94ac;
+  --c-volt4: #8cbccb;
+  --c-volt5: #c8e0e2;
+  --c-ink0: #35493f;
+  --c-ink1: #4b6356;
+  --c-ink2: #6f8a7b;
+  --c-ink3: #98ad9f;
+  --c-ink4: #c0cfc2;
+  --c-white: #e2e8d8;
+  --c-good: #7cc086;
+  --c-warn: #d9b45a;
+  --c-bad: #d0685f;
+  --c-info: #6aa6c4;
+  --c-violet: #9486c4;
+  --c-magenta: #c078a4;
 }
 
 :root {
@@ -193,9 +193,9 @@ body.px-body, .px-root {
 /* ---------- stat ---------- */
 .px-stat { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; background: var(--c-bg0); box-shadow: var(--bevel-out); margin: var(--px); min-width: 90px; }
 .px-stat-label { font-family: var(--font-head); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-ink2); }
-.px-stat-value { font-family: var(--font-ui); font-size: 22px; color: var(--tone, var(--c-white)); text-shadow: 2px 2px 0 var(--c-void); }
+.px-stat-value { font-family: var(--font-ui); font-size: 22px; color: var(--tone, var(--c-ink4)); }
 .px-tone-good { --tone: var(--c-good); } .px-tone-warn { --tone: var(--c-warn); } .px-tone-bad { --tone: var(--c-bad); }
-.px-tone-info { --tone: var(--c-info); } .px-tone-gold { --tone: var(--c-au); } .px-tone-neutral { --tone: var(--c-white); }
+.px-tone-info { --tone: var(--c-info); } .px-tone-gold { --tone: var(--c-au); } .px-tone-neutral { --tone: var(--c-ink4); }
 
 /* ---------- bar ---------- */
 .px-bar { display: flex; flex-direction: column; gap: 3px; min-width: 120px; }

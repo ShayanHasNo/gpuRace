@@ -1,1 +1,3 @@
-document.getElementById('app')!.textContent = 'gpuRace';
+import { startApp } from './ui/shell';
+
+startApp(document.getElementById('app')!);
