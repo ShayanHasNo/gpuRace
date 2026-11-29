@@ -74,7 +74,11 @@ export function prepare(w: RealWorkload, config: Config, precision: Precision, s
     traced = new Recorder(true);
     w.run(w.generateInput(traceCfg, seed), traceCfg, precision, traced);
     if (!same(traceCfg, config)) {
-      notes.push(`Memory behaviour measured on a scaled-down run (${describe(traceCfg)}) and stretched to the full working set.`);
+      notes.push(
+        w.traceStretch && w.traceStretch(config, traceCfg) === 1
+          ? `Memory behaviour measured on a smaller run with the same structure (${describe(traceCfg)}).`
+          : `Memory behaviour measured on a scaled-down run (${describe(traceCfg)}) and stretched to the requested size.`,
+      );
     }
   }
   if (traced.truncated) notes.push('The memory trace reached its length limit; locality is measured on the first part of the run.');

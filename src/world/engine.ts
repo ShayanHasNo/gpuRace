@@ -68,7 +68,7 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
   root.appendChild(canvas);
   // read-only probe for automated checks (not part of the WorldHandle contract)
   (canvas as unknown as { worldProbe: () => unknown }).worldProbe = () => ({
-    x: player.x, y: player.y, dir: player.dir, room: roomId, paused,
+    npcs: npcs.actors.map((a) => `${a.spec.id}:${a.x.toFixed(2)},${a.y.toFixed(2)}:${a.mode}`).join(' '), x: player.x, y: player.y, dir: player.dir, room: roomId, paused, path: player.path?.length ?? 0, pending: pending?.kind ?? null, camX: Math.round(camX), camY: Math.round(camY), cssPerPx: scale / dpr,
     target: target ? (target.kind === 'object' ? target.obj.id : `npc:${target.actor.spec.id}`) : null,
   });
   const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -370,7 +370,9 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     }
   }
 
-  function drawPrompt(label: string, ax: number, bottomY: number) {
+  function drawPrompt(label: string, ax: number, anchorY: number) {
+    // sit above both the object and the player's head, so neither is covered
+    const bottomY = Math.min(anchorY, Math.round(player.y * TILE) - CHAR_H - 3);
     const m = measureText(label);
     const keyW = 9, h = 13;
     const w = 3 + keyW + 5 + m.w + 5;

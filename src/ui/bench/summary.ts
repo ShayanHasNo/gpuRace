@@ -42,7 +42,7 @@ export function compareSummary(A: Side, B: Side): string[] {
     const fast = a.timeSec <= b.timeSec ? A : B, slow = fast === A ? B : A;
     const ratio = slow.r.timeSec / fast.r.timeSec;
     if (ratio < 1.03) out.push(`Both finish one ${unit} in about the same time (${fmtTime(a.timeSec)} against ${fmtTime(b.timeSec)}).`);
-    else out.push(`${fast.label} finishes ${fmtRatio(ratio)} sooner: ${fmtTime(fast.r.timeSec)} per ${unit} against ${fmtTime(slow.r.timeSec)}.`);
+    else out.push(`${fast.label} finishes ${ratio < 1.5 ? `${Math.round((1 - 1 / ratio) * 100)}% sooner` : `${fmtRatio(ratio)} sooner`}: ${fmtTime(fast.r.timeSec)} per ${unit} against ${fmtTime(slow.r.timeSec)}.`);
   }
 
   const cands: { w: number; text: string }[] = [];
