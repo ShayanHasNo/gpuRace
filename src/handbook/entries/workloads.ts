@@ -218,7 +218,7 @@ const entry = (w: RealWorkload): Entry => {
     key: `workload:${w.id}`,
     title: w.name,
     group: 'Workloads',
-    summary: `${w.name}: ${h.line}`,
+    summary: `${w.name}: ${h.line[0].toLowerCase()}${h.line.slice(1)}`,
     what: `${w.description} It is in the ${w.family} family, and one run counts as one ${w.unit}.`,
     does: `What it stresses: ${h.stresses} Settings: ${w.params.map((p) => `${p.label} (${range(p)}; default ${defaultLabel(p)}): ${p.help}`).join(' ')} It can run in ${list(w.precisions.map((p) => p.toUpperCase()))}.`,
     costs: `What it asks of a design: ${h.demands}`,

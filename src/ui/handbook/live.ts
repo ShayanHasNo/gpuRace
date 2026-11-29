@@ -8,12 +8,23 @@ import { RESEARCH } from '../../game/research';
 import type { LiveContext } from '../../handbook';
 import { STAGE_BY_ID, STAGES } from '../../handbook';
 import { evaluate } from '../../sim/evaluate';
-import type { GpuDesign, Report } from '../../sim/types';
+import type { GpuDesign, Report, Workload } from '../../sim/types';
+import { LIBRARY_BY_ID, prepare } from '../../workloads';
 import { WORKLOADS } from '../../sim/workloads';
 import type { App } from '../app';
 
 /** The benchmark every number in the handbook is quoted on. */
 export const REFERENCE = WORKLOADS[0]!;
+
+/** The exact workload the first-GPU chapter tells the reader to run: a 128x128 tiled multiply. */
+export const STAGE_WORKLOAD_LABEL = 'Matrix multiply, size 128, tile 32, FP32';
+let stagePrepared: Workload | null = null;
+function stageWorkload(): Workload {
+  if (!stagePrepared) {
+    stagePrepared = prepare(LIBRARY_BY_ID.matmul, { size: 128, tile: 32, batch: 1 }, 'fp32', 1).descriptor;
+  }
+  return stagePrepared;
+}
 
 export interface StageNumbers {
   valid: boolean;
@@ -87,7 +98,7 @@ export class LiveData {
     if (!st) return null;
     let out: StageNumbers;
     try {
-      const r = evaluate(st.design, REFERENCE, this.app.evalContext(st.design));
+      const r = evaluate(st.design, stageWorkload(), this.app.evalContext(st.design));
       const top = r.bottlenecks.slice().sort((a, b) => b.share - a.share)[0];
       out = { valid: r.valid, timeSec: r.timeSec, powerW: r.powerW, top: top ? { key: top.key, label: top.label, share: top.share } : null };
     } catch {

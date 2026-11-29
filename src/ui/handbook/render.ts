@@ -12,7 +12,7 @@ import type { App } from '../app';
 import { fmtPct, fmtTime } from '../bench/format';
 import { button, h, table, toast, type Child } from '../kit/kit';
 import { diagram } from './diagram';
-import { REFERENCE, cheapestResearchFor, type LiveData } from './live';
+import { STAGE_WORKLOAD_LABEL, cheapestResearchFor, type LiveData } from './live';
 
 export const INDEX_KEY = 'hb:index';
 export const GROUP_PREFIX = 'hb:group:';
@@ -146,7 +146,7 @@ function stagePanel(stageId: string, rc: RCtx): HTMLElement | null {
       h('div', { class: 'hb-stage-info' },
         h('p', { class: 'hb-adds' }, h('b', null, 'What this stage adds: '), st.adds),
         h('div', { class: 'hb-table-wrap' }, table(head, rows)),
-        h('p', { class: 'hb-muted hb-small' }, `Computed live on ${REFERENCE.name}, the first market benchmark.`),
+        h('p', { class: 'hb-muted hb-small' }, `Computed live for ${STAGE_WORKLOAD_LABEL}: the run this chapter asks you to try on the test bench.`),
         gain,
         h('div', { class: 'hb-stage-actions' }, open,
           h('span', { class: 'hb-muted hb-small' }, existing ? 'Already in your saved designs; opens that copy.' : 'Saves it as a design you can edit.')))));

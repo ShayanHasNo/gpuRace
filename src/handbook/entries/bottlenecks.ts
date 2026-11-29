@@ -200,7 +200,7 @@ const ENTRIES: [string, B][] = [
     {
       title: 'Cache port limits',
       summary: 'A cache cannot serve lookups fast enough.',
-      number: `The throughput lost because a cache's lookups are the most overloaded resource. A cache serves its area times its clock over ${MODEL.cacheUnitsPerGbps} GB/s; one cell of cache on ${n0.name} at 1 GHz serves ${sig(n0.density / MODEL.cacheUnitsPerGbps)} GB/s.`,
+      number: `The throughput lost because a cache's lookups are the most overloaded resource. A cache can serve its capacity units times its clock in GHz, divided by ${MODEL.cacheUnitsPerGbps}, in GB/s; one cell of cache on ${n0.name} at 1 GHz serves ${sig(n0.density / MODEL.cacheUnitsPerGbps)} GB/s.`,
       causes: 'A small cache serving many executors, or a very fast workload with high memory use per operation on one shared cache.',
       cost: 'All the executors behind that cache are held down together.',
       limits: 'A bigger cache is also a slower one; the port limit and the hit rate pull in different directions.',
@@ -213,7 +213,7 @@ const ENTRIES: [string, B][] = [
     {
       title: 'A saturated router',
       summary: 'A router is saturated.',
-      number: `The throughput lost because a router's switching is the most overloaded resource. A router switches its area times its clock over ${MODEL.routerUnitsPerGbps} GB/s; one cell of router on ${n0.name} at 1 GHz switches ${sig(n0.density / MODEL.routerUnitsPerGbps)} GB/s.`,
+      number: `The throughput lost because a router's switching is the most overloaded resource. A router can switch its capacity units times its clock in GHz, divided by ${MODEL.routerUnitsPerGbps}, in GB/s; one cell of router on ${n0.name} at 1 GHz switches ${sig(n0.density / MODEL.routerUnitsPerGbps)} GB/s.`,
       causes: 'Too many executors sharing one router, or a router too small for the traffic that funnels through it.',
       cost: 'Everything routed through it is held down.',
       limits: 'Buffers do not raise a router\'s capacity; they only smooth bursts.',
@@ -240,7 +240,7 @@ const ENTRIES: [string, B][] = [
     {
       title: 'An undersized memory controller',
       summary: 'A memory controller is too small for its traffic.',
-      number: `The throughput lost because the controller's own logic, not the memory chips, is the most overloaded resource. It handles its area times its clock over ${MODEL.memctlUnitsPerGbps} GB/s; one cell of controller on ${n0.name} at 1 GHz handles ${sig(n0.density / MODEL.memctlUnitsPerGbps)} GB/s.`,
+      number: `The throughput lost because the controller's own logic, not the memory chips, is the most overloaded resource. Its logic can handle its capacity units times its clock in GHz, divided by ${MODEL.memctlUnitsPerGbps}, in GB/s; one cell of controller on ${n0.name} at 1 GHz handles ${sig(n0.density / MODEL.memctlUnitsPerGbps)} GB/s.`,
       causes: 'A long thin controller with many edge cells but little area, so it has the channels but not the logic.',
       cost: 'The memory chips\' bandwidth cannot be used.',
       limits: 'Distinct from memory bandwidth: here the channels have capacity to spare.',
@@ -253,7 +253,7 @@ const ENTRIES: [string, B][] = [
     {
       title: 'Scheduler throughput',
       summary: 'A scheduler cannot dispatch tasks fast enough.',
-      number: `The throughput lost because a scheduler's dispatch capacity is the most overloaded resource. A scheduler handles its area times its clock divided by the logic one task needs: ${sig(POLICY.static.unitsPerTask)} units for static up to ${sig(POLICY.deadline.unitsPerTask)} for deadline.`,
+      number: `The throughput lost because a scheduler's dispatch capacity is the most overloaded resource. A scheduler can dispatch its capacity units times its clock, divided by the logic one task needs: ${sig(POLICY.static.unitsPerTask)} units for static up to ${sig(POLICY.deadline.unitsPerTask)} for deadline.`,
       causes: 'Tasks are small and so many per second that one scheduler is not enough, the policy is expensive, the scheduler is small, or the clock of the domain is low.',
       cost: 'Every executor it serves is held down.',
       limits: 'Work stealing and tiled scheduling add load of their own, so they saturate sooner for the same task rate.',

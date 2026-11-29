@@ -26,6 +26,7 @@ const TITLE: Record<OpClass, string> = {
 const UNIT_NAME: Record<Exec, string> = { alu: 'ALU', fp: 'FP unit', vec: 'vector unit', tex: 'texture unit' };
 const EXECS: Exec[] = ['alu', 'fp', 'vec', 'tex'];
 const FIXED: Partial<Record<OpClass, FixedFn>> = { tex: 'tex', rt: 'rt', mat: 'mat', ras: 'ras' };
+const FIXED_NAME: Record<FixedFn, string> = { tex: 'texture', rt: 'ray-traversal', mat: 'matrix', ras: 'raster' };
 
 /**
  * Library workloads for which each class is at least a quarter of the operations at the default
@@ -97,10 +98,10 @@ const opEntry = (c: OpClass): Entry => {
     key: `op:${c}`,
     title: TITLE[c],
     group: 'Operations',
-    summary: `${NAME[c][0].toUpperCase()}${NAME[c].slice(1)}: best run by ${f ? `a fixed ${f} block, then ` : ''}the ${UNIT_NAME[sorted[0]]}.`,
+    summary: `${NAME[c][0].toUpperCase()}${NAME[c].slice(1)}: best run by ${f ? `a fixed ${FIXED_NAME[f]} block, then ` : ''}the ${UNIT_NAME[sorted[0]]}.`,
     what: t.what,
     does: `Rate per lane per cycle in a compute block, by unit: ${sorted.map((u) => `${UNIT_NAME[u]} ${sig(EFF[u][c])}`).join(', ')}.${
-      f ? ` A fixed ${f} block runs it at 1 per lane, with lanes four times as dense as a one-wide compute lane (${MODEL.fixedLaneUnits} capacity units against ${MODEL.laneUnits}).` : ' There is no fixed-function block for it.'
+      f ? ` A fixed ${FIXED_NAME[f]} block runs it at 1 per lane, with lanes four times as dense as a one-wide compute lane (${MODEL.fixedLaneUnits} capacity units against ${MODEL.laneUnits}).` : ' There is no fixed-function block for it.'
     }${c === 'vec' || c === 'mat' ? ' Narrow numeric formats pack more elements into the vector lanes (and into a matrix block) that list them.' : ''}${c === 'alu' || c === 'fp' || c === 'vec' ? ' The shader compiler optimisation speeds up compute units on it.' : ''}`,
     costs: `The workload's branch rate applies to this class at ${sig(BRANCHY[c])} times, so the more of it a workload has, the more pipeline flushes the compute block that runs it pays. A unit with a low rate for it needs proportionally more lanes, and so area, to deliver the same throughput.`,
     limits: `${t.limits} Workloads where it is at least a quarter of the operations (at their default settings): ${list(heavy)}.`,

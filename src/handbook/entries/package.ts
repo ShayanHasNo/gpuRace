@@ -35,7 +35,7 @@ export const PACKAGE: Entry[] = [
     key: 'pkg:node',
     title: 'Process node',
     group: 'Package',
-    summary: 'The manufacturing process. A newer node packs more logic per cell and switches faster and cheaper, but costs more and has different defect and leakage behaviour.',
+    summary: 'The manufacturing process. A newer node packs more logic per cell and switches faster, but costs more and changes defects and leakage.',
     what: `The node sets what a cell of die is worth. From ${n0.name} to ${nLast.name}, the logic capacity of a cell rises from ${n0.density} to ${nLast.density} units, the delay of one logic gate falls from ${n0.gateDelayPs} to ${nLast.gateDelayPs} ps, and the switching energy per capacity unit falls from ${n0.switchNjPerUnit} to ${nLast.switchNjPerUnit} nJ. It also sets the supply voltage range, wire delay, routing capacity, defect and speed-variation figures, and wafer and mask prices.`,
     does: 'Everything on the die gets more capable at a given area: more lanes, more cache, a faster clock for the same logic. A change of node in the designer rescales the voltage of every power block to the new node\'s nominal voltage.',
     costs: `Mask sets and wafers cost more with each step (a mask set is ${sig(n0.maskCost)} dollars on ${n0.name} and ${sig(nLast.maskCost)} on ${nLast.name}). Killer defects per cell rise from ${n0.defectsPerCell} to ${nLast.defectsPerCell}, die-to-die speed variation grows from ${pct(n0.speedSigma)} to ${pct(nLast.speedSigma)}, and wires stop getting faster and then slow down. Leakage per cell climbs to a peak in the middle of the range, drops with the 16 nm step, then creeps back up.`,
