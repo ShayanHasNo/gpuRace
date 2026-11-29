@@ -466,8 +466,8 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
     const rate = r.timeSec > 0 ? 1 / r.timeSec : 0;
     const metrics = [
       metric('Time per run', fmtTime(r.timeSec), `one ${p.unit}`),
-      metric('Rate', rate > 0 ? `${sig3(rate)} /s` : '-', `runs (one ${p.unit} each) per s`),
-      metric('Throughput', fmtOps(r.opsPerSec), `${fmtSI(p.totals.ops, 'ops')} per run`),
+      metric('Rate', rate > 0 ? `${sig3(rate)} /s` : '-', 'runs per second'),
+      metric('Throughput', fmtOps(r.opsPerSec), `${fmtSI(p.totals.ops, 'ops').replace(/ ([kMGTP])ops/, ' $1 ops')} per run`),
       p.totals.flops > 0 ? metric('Floating point', fmtFlops(r.flops), `${fmtSI(p.totals.flops, 'FLOP')} per run`) : null,
       metric('Data moved', fmtRate(r.bytesPerSec), `${fmtBytes(p.totals.bytes)} per run`),
       metric('Power', fmtSI(r.powerW, 'W'), r.report.throttle > 0.02 ? `throttled ${fmtPct(r.report.throttle)}` : 'board'),
@@ -532,6 +532,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
         h('div', { class: 'bl-tb-row' }, h('span', null, 'Theoretical peak'), h('div', { class: 'bl-tb-track' }, h('i', { style: `width:100%;background:${PAL.ink1}` })), h('b', null, fmtOps(peak))),
         h('div', { class: 'bl-tb-row' }, h('span', null, 'Achieved'), h('div', { class: 'bl-tb-track' }, h('i', { style: `width:${Math.min(100, (ach / (peak || 1)) * 100).toFixed(2)}%;background:${PAL.si4}` })), h('b', null, fmtOps(ach)))),
       h('div', { class: 'bl-util' }, h('span', { class: 'bl-big' }, fmtPct(r.utilisation)), h('span', { class: 'sc-sub' }, 'of what the execution hardware could do with every stall removed. Where the rest went:')),
+      ach > peak * 1.005 ? h('div', { class: 'bl-note' }, `The model reports achieved throughput above its own no-stall peak (${fmtOps(ach)} against ${fmtOps(peak)}); utilisation is capped at 100% and the causes below are indicative.`) : null,
       stackBar(r),
       h('div', { class: 'bl-losses' }, ...(segs.length ? segs.map((s) => lossItem(r, v.design, s)) : [h('div', { class: 'sc-sub' }, 'No significant losses.')])),
     ]);

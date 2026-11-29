@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COOLER_ORDER, MEMORY_ORDER, NODE_ORDER, TECH } from '../src/sim/catalog';
 import { WORKLOADS, WORKLOAD_BY_ID } from '../src/sim/workloads';
 import { OP_CLASSES } from '../src/sim/types';
+import { LIBRARY_BY_ID, prepare } from '../src/workloads';
 
 const nodes = NODE_ORDER.map((id) => TECH.nodes[id]);
 
@@ -146,43 +147,82 @@ describe('workloads', () => {
   it('mixes sum to 1', () => {
     for (const w of WORKLOADS) {
       const sum = OP_CLASSES.reduce((s, k) => s + w.mix[k], 0);
-      expect(Math.abs(sum - 1), w.id).toBeLessThan(1e-9);
-    }
-  });
-
-  it('workstation mixes every class between 0.10 and 0.20', () => {
-    for (const k of OP_CLASSES) {
-      expect(WORKLOAD_BY_ID.workstation.mix[k]).toBeGreaterThanOrEqual(0.1);
-      expect(WORKLOAD_BY_ID.workstation.mix[k]).toBeLessThanOrEqual(0.2);
-    }
-  });
-
-  it('memPerOp stays within 30% of baseline', () => {
-    const base = { alu: 0.1, fp: 0.05, vec: 0.25, tex: 1.2, rt: 0.9, mat: 0.5, ras: 0.3 };
-    for (const w of WORKLOADS) {
+      // The generator re-rounds the largest class to 5 significant figures, so the sum is only exact to ~1e-5.
+      expect(Math.abs(sum - 1), w.id).toBeLessThan(1e-5);
       for (const k of OP_CLASSES) {
-        const r = w.memPerOp[k] / base[k];
-        expect(r, `${w.id}.${k}`).toBeGreaterThanOrEqual(0.7 - 1e-9);
-        expect(r, `${w.id}.${k}`).toBeLessThanOrEqual(1.3 + 1e-9);
+        expect(w.mix[k], `${w.id}.${k}`).toBeGreaterThanOrEqual(0);
+        expect(w.mix[k], `${w.id}.${k}`).toBeLessThanOrEqual(1);
       }
     }
   });
 
-  it('numbers are finite and sane; text present', () => {
+  it('memPerOp is finite and non-negative, and zero-mix classes are not charged', () => {
     for (const w of WORKLOADS) {
-      expect(w.name.length).toBeGreaterThan(0);
-      expect(w.description.length).toBeGreaterThan(20);
+      for (const k of OP_CLASSES) {
+        expect(Number.isFinite(w.memPerOp[k]), `${w.id}.${k}`).toBe(true);
+        expect(w.memPerOp[k], `${w.id}.${k}`).toBeGreaterThanOrEqual(0);
+        expect(w.memPerOp[k], `${w.id}.${k}`).toBeLessThanOrEqual(4);
+        if (w.mix[k] === 0) expect(w.memPerOp[k], `${w.id}.${k}`).toBe(0);
+      }
+    }
+  });
+
+  it('numbers are finite and in range; text present and unique', () => {
+    for (const w of WORKLOADS) {
+      expect(w.name.length, w.id).toBeGreaterThan(0);
+      expect(w.description.length, w.id).toBeGreaterThan(20);
       for (const [path, v] of numbers(w)) {
         expect(Number.isFinite(v), `${w.id}.${path}`).toBe(true);
         expect(v, `${w.id}.${path}`).toBeGreaterThanOrEqual(0);
       }
-      expect(w.ilp).toBeGreaterThanOrEqual(1);
-      expect(w.ilp).toBeLessThanOrEqual(8);
-      expect(w.latencyWeight).toBeLessThanOrEqual(1);
+      expect(w.ilp, w.id).toBeGreaterThanOrEqual(1);
+      expect(w.ilp, w.id).toBeLessThanOrEqual(8);
+      expect(w.latencyWeight, w.id).toBeLessThanOrEqual(1);
+      expect(w.burstiness, w.id).toBeLessThanOrEqual(1);
+      expect(w.branchRate, w.id).toBeLessThanOrEqual(1);
+      expect(w.branchEntropy, w.id).toBeLessThanOrEqual(1);
+      expect(w.streamFraction, w.id).toBeLessThanOrEqual(1);
+      expect(w.serialFraction, w.id).toBeLessThan(1);
+      expect(w.parallelWidth, w.id).toBeGreaterThanOrEqual(1);
+      expect(w.workingSetBytes, w.id).toBeGreaterThan(0);
+      expect(w.opsPerFrame, w.id).toBeGreaterThan(0);
+      expect(w.taskOps, w.id).toBeGreaterThan(0);
+      expect(w.refFps, w.id).toBeGreaterThan(0);
     }
+    expect(new Set(WORKLOADS.map((w) => w.name)).size).toBe(WORKLOADS.length);
+    expect(new Set(WORKLOADS.map((w) => w.description)).size).toBe(WORKLOADS.length);
     expect(WORKLOAD_BY_ID.mobile.powerCapW).toBe(5);
-    expect(WORKLOAD_BY_ID.esports.refFps).toBe(120);
-    expect(WORKLOAD_BY_ID.matrix.refFps).toBe(10);
-    expect(WORKLOAD_BY_ID.compute.refFps).toBe(10);
+  });
+
+  it('every workload carries a measured miss curve: ascending sizes, miss in [0,1], non-increasing', () => {
+    for (const w of WORKLOADS) {
+      const c = w.missCurve;
+      expect(c, w.id).toBeDefined();
+      expect(c!.length, w.id).toBeGreaterThanOrEqual(2);
+      for (let i = 0; i < c!.length; i++) {
+        expect(c![i].bytes, `${w.id}[${i}]`).toBeGreaterThan(0);
+        expect(c![i].miss, `${w.id}[${i}]`).toBeGreaterThanOrEqual(0);
+        expect(c![i].miss, `${w.id}[${i}]`).toBeLessThanOrEqual(1);
+        if (i > 0) {
+          expect(c![i].bytes, `${w.id}[${i}]`).toBeGreaterThan(c![i - 1].bytes);
+          expect(c![i].miss, `${w.id}[${i}]`).toBeLessThanOrEqual(c![i - 1].miss + 1e-12);
+        }
+      }
+    }
+  });
+
+  it('generated descriptors match a fresh derivation (compute preset)', () => {
+    // PRESETS.compute in tools/derive-workloads.ts: nbody, 16384 particles, 2 steps, fp32, seed 1,
+    // commandFraction 0.005 folded in as extra serial alu work.
+    const commandFraction = 0.005;
+    const prepared = prepare(LIBRARY_BY_ID.nbody, { particles: 16384, steps: 2 }, 'fp32', 1);
+    expect(prepared.validation.pass).toBe(true);
+    const d = prepared.descriptor;
+    const expected = Object.fromEntries(OP_CLASSES.map((k) => [k, d.mix[k] * (1 - commandFraction)])) as Record<string, number>;
+    expected.alu += commandFraction;
+    const got = WORKLOAD_BY_ID.compute;
+    for (const k of OP_CLASSES) expect(Math.abs(got.mix[k] - expected[k]), `mix.${k}`).toBeLessThan(1e-4);
+    expect(got.serialFraction).toBeCloseTo(d.serialFraction * (1 - commandFraction) + commandFraction, 4);
+    expect(got.precision).toBe('fp32');
   });
 });

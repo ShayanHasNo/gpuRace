@@ -1392,6 +1392,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       let eff: number;
       if (p.kind) {
         eff = EFF[p.kind][cls];
+        if (cls === 'fp' || cls === 'vec' || cls === 'alu') eff /= 1 - 0.25 * sw.shader;
         if (p.kind === 'vec' && (cls === 'vec' || cls === 'mat')) eff *= formatFactor[e];
       } else {
         eff = b.kind === 'fixed' && b.fn === cls ? (cls === 'mat' ? formatFactor[e] : 1) : 0;
