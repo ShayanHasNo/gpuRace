@@ -85,11 +85,11 @@ interface PolicyTraits {
 }
 
 const POLICY: Record<SchedPolicy, PolicyTraits> = {
-  static: { levels: 10, unitsPerTask: 15000, allocation: 0.5, balance: 0.1, tail: 0.2 },
-  roundrobin: { levels: 14, unitsPerTask: 20000, allocation: 0.35, balance: 0.45, tail: 0.4 },
-  worksteal: { levels: 20, unitsPerTask: 40000, allocation: 0.85, balance: 0.9, tail: 0.6 },
-  deadline: { levels: 28, unitsPerTask: 70000, allocation: 0.75, balance: 0.7, tail: 1.0 },
-  tiled: { levels: 22, unitsPerTask: 50000, allocation: 0.65, balance: 0.5, tail: 0.4 },
+  static: { levels: 10, unitsPerTask: 120000, allocation: 0.5, balance: 0.1, tail: 0.2 },
+  roundrobin: { levels: 14, unitsPerTask: 160000, allocation: 0.35, balance: 0.45, tail: 0.4 },
+  worksteal: { levels: 20, unitsPerTask: 320000, allocation: 0.85, balance: 0.9, tail: 0.6 },
+  deadline: { levels: 28, unitsPerTask: 560000, allocation: 0.75, balance: 0.7, tail: 1.0 },
+  tiled: { levels: 22, unitsPerTask: 400000, allocation: 0.65, balance: 0.5, tail: 0.4 },
 };
 
 const NC = OP_CLASSES.length;
@@ -1041,7 +1041,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     }
     const balanceQ = balW > 0 ? bal / balW : 0;
     tailQuality = balW > 0 ? tail / balW : 0;
-    balanceFactor = 1 - workload.burstiness * (1 - balanceQ) * 0.5;
+    balanceFactor = 1 - workload.burstiness * (1 - balanceQ) * 0.35;
     widthFactor = Math.pow(1 + Math.pow(lanesTotal / Math.max(1, workload.parallelWidth), 4), -0.25);
     const memBytes = Math.max(0.001, pkg.memoryGB) * 1024 * 1024 * 1024;
     memCapFactor = Math.min(1, Math.sqrt(memBytes / workload.workingSetBytes));
