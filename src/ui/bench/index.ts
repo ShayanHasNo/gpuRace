@@ -25,7 +25,14 @@ import { compareSummary, sameInputs } from './summary';
 import { xyChart, type XYMarker, type XYSeries } from './charts';
 import { workloadVisual } from './visual';
 import { floorplan, utilLegend } from './floorplan';
+import { handbookLink } from '../handbook/link';
 import './bench.css';
+
+/** Adds a handbook link to a kit panel's title bar. */
+function titleLink(p: HTMLElement, key: string, label = 'Read more'): HTMLElement {
+  p.querySelector('.px-panel-title')?.append(handbookLink(key, label));
+  return p;
+}
 
 export { benchHistory, type BenchRecord } from './history';
 export { compareSummary } from './summary';
@@ -366,7 +373,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
       labelled('Compare against', 'Optional second design. "Run on both" executes identical inputs on both and opens the comparison.', designSelect(keyB, true, (v) => { keyB = v; renderSetup(); })),
       h('div', { class: 'px-hr' }),
       labelled('Workload', null, workloadSelect()),
-      h('div', { class: 'bl-desc' }, workload.description),
+      h('div', { class: 'bl-desc' }, workload.description, handbookLink(`workload:${workload.id}`, 'Read more')),
       h('div', { class: 'bl-params' }, ...workload.params.map(paramControl)),
       h('div', { class: 'bl-params' },
         labelled('Precision', 'Numeric format the computation runs in. Narrow formats move less data and can pack more work per lane, at a cost in accuracy.', precSel),
@@ -519,7 +526,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
       e ? h('div', { class: 'bl-loss-body' },
         h('p', null, e.why(ctx)),
         h('p', { class: 'bl-try' }, h('b', null, 'Try: '), e.experiment(ctx)),
-        h('div', { class: 'bl-key' }, `simulator key: ${s.key}`)) : h('div', { class: 'bl-loss-body' }, h('p', null, 'The gap between peak and achieved that the listed causes do not account for: mostly queueing and contention spread thinly over many resources.')));
+        h('div', { class: 'bl-key' }, `simulator key: ${s.key}`, handbookLink(`bottleneck:${s.key}`, 'Read more'))) : h('div', { class: 'bl-loss-body' }, h('p', null, 'The gap between peak and achieved that the listed causes do not account for: mostly queueing and contention spread thinly over many resources.')));
   }
 
   function whyPanel(v: RunView): HTMLElement {
@@ -527,7 +534,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
     if (!r.report.valid) return panel('Why', h('div', { class: 'bl-void' }, 'The design is not valid, so the hardware model could not run it. Fix the errors in the editor.'));
     const peak = r.peakOpsPerSec, ach = r.opsPerSec;
     const segs = lossSegments(r);
-    return panel('Why: peak against achieved', [
+    return titleLink(panel('Why: peak against achieved', [
       h('div', { class: 'bl-twobar' },
         h('div', { class: 'bl-tb-row' }, h('span', null, 'Theoretical peak'), h('div', { class: 'bl-tb-track' }, h('i', { style: `width:100%;background:${PAL.ink1}` })), h('b', null, fmtOps(peak))),
         h('div', { class: 'bl-tb-row' }, h('span', null, 'Achieved'), h('div', { class: 'bl-tb-track' }, h('i', { style: `width:${Math.min(100, (ach / (peak || 1)) * 100).toFixed(2)}%;background:${PAL.si4}` })), h('b', null, fmtOps(ach)))),
@@ -535,7 +542,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
       ach > peak * 1.005 ? h('div', { class: 'bl-note' }, `The model reports achieved throughput above its own no-stall peak (${fmtOps(ach)} against ${fmtOps(peak)}); utilisation is capped at 100% and the causes below are indicative.`) : null,
       stackBar(r),
       h('div', { class: 'bl-losses' }, ...(segs.length ? segs.map((s) => lossItem(r, v.design, s)) : [h('div', { class: 'sc-sub' }, 'No significant losses.')])),
-    ]);
+    ]), 'concept:peak-vs-achieved');
   }
 
   function missChart(sets: { r: BenchResult; color: string; tag: string }[], curveColors: string[]): HTMLElement {
@@ -570,7 +577,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
     const r = v.res, d = r.prepared.descriptor;
     const touches = OP_CLASSES.reduce((t, c) => t + d.mix[c] * d.memPerOp[c], 0);
     const kv = (label: string, value: string, tip: string) => tooltip(h('div', { class: 'bl-kv' }, h('span', null, label), h('b', null, value)), tip);
-    return panel('Memory: measured locality', [
+    return titleLink(panel('Memory: measured locality', [
       d.missCurve?.length ? missChart([{ r, color: PAL.volt4, tag: '' }], [PAL.au]) : h('div', { class: 'sc-sub' }, 'This workload recorded no memory trace.'),
       h('div', { class: 'sc-sub' }, 'Fraction of random touches that would miss an LRU cache of each size, measured from the workload\'s own access trace. Vertical lines are this design\'s caches with the hit rate the model measured for them.'),
       h('div', { class: 'bl-kvs' },
@@ -578,7 +585,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
         kv('Streamed', fmtPct(d.streamFraction), TRAIT_TIPS.stream),
         kv('Random', fmtPct(1 - d.streamFraction), TRAIT_TIPS.stream),
         kv('Touches per op', sig3(touches), TRAIT_TIPS.touches)),
-    ]);
+    ]), 'concept:miss-curve', 'Miss curves');
   }
 
   function characterPanel(v: RunView): HTMLElement {
@@ -726,19 +733,19 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
         h('div', { class: 'bl-loss-body' },
           worse ? h('p', null, h('b', null, `${worse === A ? 'A' : 'B'}: `), e.why(worse === A ? ca : cb)) : h('p', null, e.why(ca)),
           h('p', { class: 'bl-try' }, h('b', null, 'Try: '), e.experiment(worse === B ? cb : ca)),
-          h('div', { class: 'bl-key' }, `simulator key: ${k}${BOTTLENECKS[k] ? '' : ' (no specific explanation yet)'}`)));
+          h('div', { class: 'bl-key' }, `simulator key: ${k}${BOTTLENECKS[k] ? '' : ' (no specific explanation yet)'}`, handbookLink(`bottleneck:${k}`, 'Read more'))));
     });
-    const bnPanel = panel('Where each design loses throughput', [
+    const bnPanel = titleLink(panel('Where each design loses throughput', [
       stackBar(A.res, `A ${fmtPct(A.res.utilisation)}`), stackBar(B.res, `B ${fmtPct(B.res.utilisation)}`),
       h('div', { class: 'sc-sub' }, 'Each bar is that design\'s own theoretical peak; green is what it achieved.'),
       h('div', { class: 'bl-loss-head' }, h('span', null, 'cause'), h('span', { style: `color:${SIDE_COLORS[0]}` }, 'A'), h('span', { style: `color:${SIDE_COLORS[1]}` }, 'B')),
       h('div', { class: 'bl-losses' }, ...(bnRows.length ? bnRows : [h('div', { class: 'sc-sub' }, 'Neither design reports a bottleneck.')])),
-    ]);
+    ]), 'concept:peak-vs-achieved');
 
-    const memPanel = panel('Memory: both designs on one curve', [
+    const memPanel = titleLink(panel('Memory: both designs on one curve', [
       missChart([{ r: A.res, color: SIDE_COLORS[0], tag: 'A' }, { r: B.res, color: SIDE_COLORS[1], tag: 'B' }], [PAL.au, PAL.volt4]),
       h('div', { class: 'sc-sub' }, same ? 'Identical inputs, so one measured curve; each design\'s caches are marked with their measured hit rates.' : 'Different inputs, so each run has its own curve.'),
-    ]);
+    ]), 'concept:miss-curve', 'Miss curves');
     const floors = panel('Floorplans, tinted by utilisation', [
       h('div', { class: 'bl-floors' }, ...[A, B].map((v, i) => h('div', { class: 'bl-floor-cell' },
         h('div', { class: 'bl-cmp-name', style: `color:${SIDE_COLORS[i]}` }, `${i ? 'B' : 'A'} · ${v.res.designName}`), floorplan(v.design, v.res.report, 220)))),

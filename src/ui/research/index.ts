@@ -5,6 +5,30 @@ import type { ActionResult, GameState, ResearchCategory, ResearchItem } from '..
 import { START_YEAR } from '../../game/types';
 import { RESEARCH, RESEARCH_BY_ID, researchStatus, type ResearchStatus } from '../../game/research';
 import { describeFeature } from '../../game/allowed';
+import { handbookLink } from '../handbook/link';
+import { resolve as resolveHandbook } from '../../handbook';
+
+/** Handbook key for a research feature string, or null. See the mapping in the handbook notes. */
+const NUMERIC_KEY: Record<string, string> = {
+  die: 'pkg:die-size', depth: 'concept:pipeline-depth', issue: 'concept:issue-width', assoc: 'block:cache',
+  vrm: 'pkg:vrm', lanes: 'link', blocks: 'concept:research',
+};
+function featureKey(f: string): string | null {
+  const i = f.indexOf(':');
+  const k = f.slice(0, i), arg = f.slice(i + 1);
+  const candidates = NUMERIC_KEY[k] ? [NUMERIC_KEY[k]!]
+    : k === 'fixed' ? ['block:fixed', `op:${arg}`]
+    : k === 'multi' ? [arg === 'clock' ? 'concept:clock-domain' : 'concept:power-rail']
+    : k === 'node' || k === 'memory' || k === 'cooler' ? [f, `pkg:${k}`]
+    : k === 'cell' || k === 'clock' ? [f, k === 'cell' ? 'block:cache' : 'block:clock']
+    : k === 'policy' || k === 'arb' ? [f, k === 'policy' ? 'block:scheduler' : 'block:router']
+    : [f];
+  return candidates.find((c) => !!resolveHandbook(c)) ?? null;
+}
+function featureLabel(f: string): HTMLElement {
+  const key = featureKey(f);
+  return key ? handbookLink(key, describeFeature(f)) : h('span', null, describeFeature(f));
+}
 import { bar, button, h, panel, stat, tabs, toast, type BarEl, type StatEl } from '../kit/kit';
 
 const LANES: Array<{ id: ResearchCategory; label: string }> = [
@@ -231,7 +255,7 @@ export function mountResearchScreen(root: HTMLElement, app: App): () => void {
       h('div', { class: 'rs-d-chips' }, chip(CAT_LABEL[r.category] ?? r.category, 'var(--c-ink2)'), chip(STATUS_LABEL[st] + (queueIdx >= 0 ? ` #${queueIdx + 1}` : ''), STATUS_TONE[st])),
       h('div', { class: 'rs-d-desc' }, r.description),
       h('div', { class: 'rs-label' }, 'Opens up'),
-      h('ul', { class: 'rs-d-list' }, ...r.unlocks.map((u) => h('li', null, describeFeature(u)))),
+      h('ul', { class: 'rs-d-list' }, ...r.unlocks.map((u) => h('li', null, featureLabel(u)))),
       h('div', { class: 'rs-label' }, 'Prerequisites'),
       prereqs.length ? h('ul', { class: 'rs-d-list' }, ...prereqs) : h('div', { class: 'rs-hint' }, 'None'),
       h('div', { class: 'rs-d-kv' },

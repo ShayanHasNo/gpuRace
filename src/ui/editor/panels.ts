@@ -4,6 +4,7 @@ import { WORKLOADS } from '../../sim/workloads';
 import type { BlockKind, DesignIssue } from '../../sim/types';
 import { bar, h, tooltip, type BarEl } from '../kit/kit';
 import { NEEDS_RESEARCH } from './gating';
+import { handbookLink } from '../handbook/link';
 import { BLOCK_INFO, KIND_ORDER, type Editor } from './model';
 import { fmt } from './widgets';
 
@@ -42,8 +43,10 @@ export class Palette {
         h('span', { class: 'ed-tool-desc' }, ok ? inf.desc : lock));
       this.items.set(`place:${k}`, el);
       if (ok) tooltip(el, `${inf.desc} Default ${inf.w}x${inf.h}; drag to size it.`);
-      if (!ok) { const wrap = h('span', { class: 'ed-kind-wrap' }, el); tooltip(wrap, `${NEEDS_RESEARCH}: ${lock}`); return wrap; }
-      return el;
+      // A "?" beside (not inside) the button opens the handbook entry without picking the tool.
+      const help = handbookLink(`block:${k}`, '?');
+      if (!ok) { const wrap = h('span', { class: 'ed-kind-wrap hb-qwrap' }, el, help); tooltip(wrap, `${NEEDS_RESEARCH}: ${lock}`); return wrap; }
+      return h('div', { class: 'hb-qwrap' }, el, help);
     });
     this.el.replaceChildren(
       h('div', { class: 'ed-sec-title' }, 'Tools'),

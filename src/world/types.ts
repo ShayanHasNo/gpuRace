@@ -17,7 +17,9 @@ export type Floor =
   | 'lab' // anti-static lab flooring
   | 'tile' // corridor
   | 'concrete' // server/utility
-  | 'cleanroom'; // perforated raised floor
+  | 'cleanroom' // perforated raised floor
+  | 'warmwood' // apartment floorboards, warm under lamp light
+  | 'patio'; // wet outdoor decking that mirrors the city lights
 
 /** Places the player can use. Each maps to one focused interface. */
 export type StationId =
@@ -54,6 +56,19 @@ export type ObjectKind =
   | 'waferCase' // display case with a wafer
   | 'boardRack' // rack of prototype boards
   | 'referenceStand' // lectern with an open reference binder and a shelf of manuals
+  | 'glassWall' // floor-to-ceiling window pane; the city shows through it, rain runs down it
+  | 'glassDoor' // sliding glass door standing open onto the patio (walk-through)
+  | 'railing' // glass-and-steel balcony railing at the patio edge
+  | 'floorLamp' // warm standing lamp
+  | 'bookshelf' // tall shelf of books, binders and a few plants
+  | 'kitchenette' // counter with sink, kettle and mugs
+  | 'patioChair'
+  | 'patioTable'
+  | 'planter' // long outdoor planter box
+  | 'stringLights' // warm fairy lights strung along a wall or the patio
+  | 'neonSign' // small neon sign on an interior wall
+  | 'beanbag'
+  | 'turntable' // record player on a low sideboard
   | 'door'
   | 'leaseDoor' // door to space the company does not have yet
   | 'window'
@@ -85,6 +100,36 @@ export interface Room {
   w: number;
   h: number;
   floor: Floor;
+  /** Open to the sky: rain falls here and there is no warm interior light. */
+  outdoor?: boolean;
+}
+
+export type LightTone = 'warm' | 'screen' | 'neon-pink' | 'neon-cyan' | 'neon-amber';
+
+/** A pool of light on the floor and furniture around a point (tiles). */
+export interface Light {
+  x: number;
+  y: number;
+  /** Radius in tiles. */
+  radius: number;
+  tone: LightTone;
+  /** 0..1 */
+  strength: number;
+  /** Neon outside flickers a little; lamps inside do not. */
+  flicker?: boolean;
+}
+
+/**
+ * The view beyond the building: a band of map rows (not walkable, tiles ' ') at the top of
+ * the map where the night skyline is drawn, behind the patio railing.
+ */
+export interface Backdrop {
+  kind: 'city-night';
+  /** First tile row and number of rows the skyline occupies. */
+  y: number;
+  rows: number;
+  /** Rain intensity, 0..1. */
+  rain: number;
 }
 
 export type NpcRole = 'architect' | 'test' | 'software' | 'research';
@@ -108,6 +153,10 @@ export interface WorldMap {
   rooms: Room[];
   objects: WorldObject[];
   npcs: NpcSpec[];
+  backdrop?: Backdrop;
+  lights?: Light[];
+  /** How dark the unlit interior is, 0 (daylight) .. 1 (black). Lights cut through it. */
+  darkness?: number;
   spawn: { x: number; y: number; facing: Dir };
 }
 

@@ -6,6 +6,7 @@ import { SW_OPTS, UNIT_KINDS } from '../../sim/types';
 import { WORKLOAD_BY_ID } from '../../sim/workloads';
 import type { App } from '../app';
 import { bar, button, h, tabs, type BarEl } from '../kit/kit';
+import { handbookLink } from '../handbook/link';
 import type { Gating } from './gating';
 import { BLOCK_INFO, linkKey, rectFree, sameLink, type Editor } from './model';
 import { capSlider, fmt, gatedSelect, readout } from './widgets';
@@ -21,6 +22,21 @@ const SW_HINT: Record<SwOpt, string> = {
   hints: 'Driver: tells the scheduler what work suits which executor.',
   locality: 'Driver: reorders work to shrink the working set.',
 };
+/** Adds a small handbook "?" to a field's label (gated select or slider). Returns the field. */
+function help<T extends HTMLElement>(field: T, key: string): T {
+  const sel = field.classList.contains('ed-field') ? field.querySelector('select') : null;
+  if (sel) {
+    // the label column is narrow: put the "?" beside the select instead
+    const wrap = h('span', { class: 'hb-field-ctl' });
+    sel.replaceWith(wrap);
+    wrap.append(sel, handbookLink(key, '?'));
+    return field;
+  }
+  const label = field.querySelector('.ed-field-label') ?? field.querySelector('.px-slider-head > span:first-child') ?? field.querySelector('.ed-subhead');
+  (label ?? field).append(handbookLink(key, '?'));
+  return field;
+}
+
 const MEM_GB = [0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128];
 
 /** Checkbox row for the numeric formats a datapath handles natively. fp32 is always the floor. */
@@ -166,8 +182,8 @@ export class Inspector {
     const depthCap = g.cap('depth', 24);
     switch (b.kind) {
       case 'compute': {
-        params.push(capSlider({ label: 'Pipeline depth', min: 3, max: 24, value: b.pipelineDepth, cap: depthCap, hint: 'Deeper = higher clock, larger branch flush penalty, more latch area.', onInput: (v) => this.setBlock<typeof b>(b.id, 'depth', (x) => { x.pipelineDepth = v; }) }));
-        params.push(capSlider({ label: 'Issue width', min: 1, max: 8, value: b.issueWidth, cap: g.cap('issue', 8), hint: 'Ops per cycle per lane. Extracts ILP; area grows superlinearly.', onInput: (v) => this.setBlock<typeof b>(b.id, 'issue', (x) => { x.issueWidth = v; }) }));
+        params.push(help(capSlider({ label: 'Pipeline depth', min: 3, max: 24, value: b.pipelineDepth, cap: depthCap, hint: 'Deeper = higher clock, larger branch flush penalty, more latch area.', onInput: (v) => this.setBlock<typeof b>(b.id, 'depth', (x) => { x.pipelineDepth = v; }) }), 'concept:pipeline-depth'));
+        params.push(help(capSlider({ label: 'Issue width', min: 1, max: 8, value: b.issueWidth, cap: g.cap('issue', 8), hint: 'Ops per cycle per lane. Extracts ILP; area grows superlinearly.', onInput: (v) => this.setBlock<typeof b>(b.id, 'issue', (x) => { x.issueWidth = v; }) }), 'concept:issue-width'));
         const total = () => UNIT_KINDS.reduce((s, u) => s + Math.max(0, (ed.block(b.id) as typeof b | undefined)?.units[u] ?? 0), 0) || 1;
         const shares = new Map<UnitKind, HTMLElement>();
         const syncShares = () => { const bb = ed.block(b.id) as typeof b | undefined; if (!bb) return; const t = total(); for (const [u, el] of shares) el.textContent = fmt.pct(bb.units[u] / t); };
@@ -178,20 +194,20 @@ export class Inspector {
           return h('div', { class: 'ed-unit-row' }, s, share);
         });
         params.push(h('div', { class: 'ed-subhead' }, 'Execution area mix'), ...unitRows);
-        params.push(h('div', { class: 'ed-subhead' }, 'Vector formats'),
+        params.push(help(h('div', { class: 'ed-subhead' }, 'Vector formats'), 'concept:numeric-formats'),
           formatsRow(b.formats, (f) => this.setBlock<typeof b>(b.id, 'formats', (x) => { x.formats = f as typeof b.formats; })),
           h('p', { class: 'ed-help' }, 'Formats the vector datapath handles natively. Narrow formats pack more elements per lane (FP16 2x, INT8 4x, INT4 8x; FP64 half); each extra format costs about 7% of vector throughput in area. Work in a format that is not built in is widened to the next one that is, with no packing gain.'));
         queueMicrotask(syncShares);
         break;
       }
       case 'fixed':
-        params.push(gatedSelect('Function', [
+        params.push(help(gatedSelect('Function', [
           { value: 'tex', label: 'Texture sampling', feature: 'fixed:tex' }, { value: 'rt', label: 'Ray traversal', feature: 'fixed:rt' },
           { value: 'mat', label: 'Matrix MAC', feature: 'fixed:mat' }, { value: 'ras', label: 'Rasteriser', feature: 'fixed:ras' },
-        ], b.fn, g, (v) => this.setBlock<typeof b>(b.id, 'fn', (x) => { x.fn = v as typeof b.fn; })));
+        ], b.fn, g, (v) => this.setBlock<typeof b>(b.id, 'fn', (x) => { x.fn = v as typeof b.fn; })), `op:${b.fn}`));
         params.push(capSlider({ label: 'Pipeline depth', min: 2, max: 16, value: b.pipelineDepth, cap: Math.min(16, depthCap), hint: 'Deeper = higher clock, more latency and latch area.', onInput: (v) => this.setBlock<typeof b>(b.id, 'depth', (x) => { x.pipelineDepth = v; }) }));
         if (b.fn === 'mat') {
-          params.push(h('div', { class: 'ed-subhead' }, 'Matrix formats'),
+          params.push(help(h('div', { class: 'ed-subhead' }, 'Matrix formats'), 'concept:numeric-formats'),
             formatsRow(b.formats, (f) => this.setBlock<typeof b>(b.id, 'formats', (x) => { x.formats = f as typeof b.formats; })),
             h('p', { class: 'ed-help' }, 'Formats built into the multiply-accumulate array. Same rules as a vector datapath: narrow formats pack denser, every extra format costs area, and unsupported formats get no packing gain.'));
         }
@@ -202,8 +218,8 @@ export class Inspector {
           (v) => this.setBlock<typeof b>(b.id, 'assoc', (x) => { x.assoc = Number(v); })));
         params.push(gatedSelect('Line size', [32, 64, 128, 256, 512].map((a) => ({ value: String(a), label: `${a} B` })), String(b.lineBytes), g,
           (v) => this.setBlock<typeof b>(b.id, 'line', (x) => { x.lineBytes = Number(v); })));
-        params.push(gatedSelect('Cell', Object.values(this.app.tech.cacheCells).map((c) => ({ value: c.id, label: c.name, feature: `cell:${c.id}` })), b.cell, g,
-          (v) => this.setBlock<typeof b>(b.id, 'cell', (x) => { x.cell = v; })));
+        params.push(help(gatedSelect('Cell', Object.values(this.app.tech.cacheCells).map((c) => ({ value: c.id, label: c.name, feature: `cell:${c.id}` })), b.cell, g,
+          (v) => this.setBlock<typeof b>(b.id, 'cell', (x) => { x.cell = v; })), `cell:${b.cell}`));
         params.push(h('p', { class: 'ed-help' }, 'More ways: fewer conflict misses, slower lookup. Larger lines help streaming, hurt random access. Level = position on the route to memory.'));
         break;
       }
@@ -216,22 +232,22 @@ export class Inspector {
         break;
       }
       case 'router':
-        params.push(gatedSelect('Arbitration', [
+        params.push(help(gatedSelect('Arbitration', [
           { value: 'fifo', label: 'FIFO', feature: 'arb:fifo' }, { value: 'roundrobin', label: 'Round robin', feature: 'arb:roundrobin' }, { value: 'priority', label: 'Priority', feature: 'arb:priority' },
-        ], b.arbitration, g, (v) => this.setBlock<typeof b>(b.id, 'arb', (x) => { x.arbitration = v as typeof b.arbitration; })));
+        ], b.arbitration, g, (v) => this.setBlock<typeof b>(b.id, 'arb', (x) => { x.arbitration = v as typeof b.arbitration; })), `arb:${b.arbitration}`));
         params.push(capSlider({ label: 'Buffer depth', min: 1, max: 32, value: b.bufferDepth, hint: 'Entries per port. Deeper absorbs bursts, adds latency and area.', onInput: (v) => this.setBlock<typeof b>(b.id, 'buf', (x) => { x.bufferDepth = v; }) }));
         break;
       case 'scheduler':
-        params.push(gatedSelect('Policy', [
+        params.push(help(gatedSelect('Policy', [
           { value: 'static', label: 'Static', feature: 'policy:static' }, { value: 'roundrobin', label: 'Round robin', feature: 'policy:roundrobin' },
           { value: 'worksteal', label: 'Work stealing', feature: 'policy:worksteal' }, { value: 'deadline', label: 'Deadline', feature: 'policy:deadline' }, { value: 'tiled', label: 'Tiled', feature: 'policy:tiled' },
-        ], b.policy, g, (v) => this.setBlock<typeof b>(b.id, 'policy', (x) => { x.policy = v as typeof b.policy; })));
+        ], b.policy, g, (v) => this.setBlock<typeof b>(b.id, 'policy', (x) => { x.policy = v as typeof b.policy; })), `policy:${b.policy}`));
         params.push(capSlider({ label: 'Queue depth', min: 4, max: 256, step: 4, value: b.queueDepth, hint: 'Queue entries. Deeper smooths bursts, slows the dispatch loop.', onInput: (v) => this.setBlock<typeof b>(b.id, 'queue', (x) => { x.queueDepth = v; }) }));
         params.push(h('p', { class: 'ed-help' }, ({ static: 'Fixed assignment: no overhead, poor balance under bursts.', roundrobin: 'Even spread: cheap, ignores what each executor is good at.', worksteal: 'Idle executors pull work: good balance, cost grows with distance.', deadline: 'Priority by frame deadline: best tail latency, highest dispatch cost.', tiled: 'Bins work by screen region: better locality, extra memory traffic.' })[b.policy]));
         break;
       case 'clock': {
-        params.push(gatedSelect('Generator', Object.values(this.app.tech.clocks).map((c) => ({ value: c.id, label: c.name, feature: `clock:${c.id}` })), b.tech, g,
-          (v) => this.setBlock<typeof b>(b.id, 'tech', (x) => { x.tech = v; })));
+        params.push(help(gatedSelect('Generator', Object.values(this.app.tech.clocks).map((c) => ({ value: c.id, label: c.name, feature: `clock:${c.id}` })), b.tech, g,
+          (v) => this.setBlock<typeof b>(b.id, 'tech', (x) => { x.tech = v; })), `clock:${b.tech}`));
         const auto = h('input', { type: 'checkbox', checked: b.targetGHz === null }) as HTMLInputElement;
         const target = capSlider({ label: 'Target clock', min: 0.05, max: 6, step: 0.05, value: b.targetGHz ?? 1, format: (v) => `${v.toFixed(2)} GHz`, onInput: (v) => { auto.checked = false; this.setBlock<typeof b>(b.id, 'target', (x) => { x.targetGHz = v; }); } });
         auto.addEventListener('change', () => this.setBlock<typeof b>(b.id, 'auto', (x) => { x.targetGHz = auto.checked ? null : target.get(); }));
@@ -299,7 +315,7 @@ export class Inspector {
     const roGrid = h('div', { class: 'ed-ro-grid' }, ...Object.values(ro), hit, cap);
     return [
       h('div', { class: 'ed-insp-head' },
-        h('span', { class: 'ed-kchip', style: `--k:${BLOCK_ACCENT[b.kind]}` }, info.name), idInput,
+        h('span', { class: 'ed-kchip', style: `--k:${BLOCK_ACCENT[b.kind]}` }, info.name), handbookLink(`block:${b.kind}`, '?'), idInput,
         button('Delete', () => this.deleteBlock(b.id), { variant: 'danger', title: 'Delete block (Del)' })),
       h('p', { class: 'ed-help' }, info.desc),
       h('div', { class: 'ed-geo-row' }, ...geo),
@@ -339,15 +355,15 @@ export class Inspector {
     };
     return [
       h('div', { class: 'ed-insp-head' },
-        h('span', { class: 'ed-kchip', style: '--k:var(--c-cu3)' }, 'Link'),
+        h('span', { class: 'ed-kchip', style: '--k:var(--c-cu3)' }, 'Link'), handbookLink('link', '?'),
         h('button', { class: 'ed-linkbtn', type: 'button', onclick: () => ed.select({ type: 'block', id: l.a }) }, l.a), '↔',
         h('button', { class: 'ed-linkbtn', type: 'button', onclick: () => ed.select({ type: 'block', id: l.b }) }, l.b),
         button('Delete', () => ed.commit((d) => { d.links = d.links.filter((q) => !sameLink(q, l.a, l.b)); }), { variant: 'danger', title: 'Delete link (Del)' })),
       h('p', { class: 'ed-help' }, 'A bundle of wires routed as an L over the grid. Capacity, routing congestion and power all scale with lanes.'),
       this.section('Parameters',
         capSlider({ label: 'Lanes', min: 1, max: 64, value: l.lanes, cap: this.gating.cap('lanes', 64), onInput: (v) => setLink('lanes', (x) => { x.lanes = v; }) }),
-        gatedSelect('Medium', [{ value: 'metal', label: 'Metal', feature: 'medium:metal' }, { value: 'optical', label: 'Optical', feature: 'medium:optical' }], l.medium, this.gating,
-          (v) => setLink('medium', (x) => { x.medium = v as Link['medium']; })),
+        help(gatedSelect('Medium', [{ value: 'metal', label: 'Metal', feature: 'medium:metal' }, { value: 'optical', label: 'Optical', feature: 'medium:optical' }], l.medium, this.gating,
+          (v) => setLink('medium', (x) => { x.medium = v as Link['medium']; })), `medium:${l.medium}`),
         h('p', { class: 'ed-help' }, 'Optical: fast over distance, barely congests routing, fixed conversion latency.')),
       this.section('Live', h('div', { class: 'ed-ro-grid' }, ...Object.values(ro))),
     ];
@@ -361,7 +377,7 @@ export class Inspector {
   private packageView(): Node[] {
     const d = this.ed.design, p = d.pkg, t = this.app.tech, g = this.gating;
     const dieCap = g.cap('die', 32);
-    const dieW = capSlider({ label: 'Die width', min: 4, max: 32, value: d.dieW, cap: dieCap, format: (v) => `${v} cells`, hint: 'Bigger dies hold more but cost more per die and yield worse.', onInput: (v) => this.setPkg('dieW', (x) => { x.dieW = v; }) });
+    const dieW = help(capSlider({ label: 'Die width', min: 4, max: 32, value: d.dieW, cap: dieCap, format: (v) => `${v} cells`, hint: 'Bigger dies hold more but cost more per die and yield worse.', onInput: (v) => this.setPkg('dieW', (x) => { x.dieW = v; }) }), 'pkg:die-size');
     const dieH = capSlider({ label: 'Die height', min: 4, max: 32, value: d.dieH, cap: dieCap, format: (v) => `${v} cells`, onInput: (v) => this.setPkg('dieH', (x) => { x.dieH = v; }) });
     const node = t.nodes[p.node];
     const mem = t.memories[p.memory];
@@ -375,21 +391,21 @@ export class Inspector {
     return [
       this.section('Die', dieW, dieH, h('p', { class: 'ed-help' }, 'Shrinking the die never deletes blocks: ones left outside are marked invalid.')),
       this.section('Process & memory',
-        gatedSelect('Process node', NODE_ORDER.map((id) => ({ value: id, label: t.nodes[id]!.name, feature: `node:${id}` })), p.node, g, (v) => this.setPkg('node', (x) => {
+        help(gatedSelect('Process node', NODE_ORDER.map((id) => ({ value: id, label: t.nodes[id]!.name, feature: `node:${id}` })), p.node, g, (v) => this.setPkg('node', (x) => {
           const o = t.nodes[x.pkg.node], n = t.nodes[v];
           x.pkg.node = v;
           if (o && n) for (const b of x.blocks) if (b.kind === 'power') b.voltage = Math.round(Math.min(n.vMax, Math.max(n.vMin, (b.voltage / o.vNominal) * n.vNominal)) * 100) / 100;
-        }, true)),
-        gatedSelect('Memory', MEMORY_ORDER.map((id) => ({ value: id, label: t.memories[id]!.name, feature: `memory:${id}` })), p.memory, g, (v) => this.setPkg('mem', (x) => { x.pkg.memory = v; }, true)),
-        gatedSelect('Capacity', gbs.map((v) => ({ value: String(v), label: fmt.gb(v) })), String(p.memoryGB), g, (v) => this.setPkg('gb', (x) => { x.pkg.memoryGB = Number(v); })),
+        }, true)), 'pkg:node'),
+        help(gatedSelect('Memory', MEMORY_ORDER.map((id) => ({ value: id, label: t.memories[id]!.name, feature: `memory:${id}` })), p.memory, g, (v) => this.setPkg('mem', (x) => { x.pkg.memory = v; }, true)), 'pkg:memory'),
+        help(gatedSelect('Capacity', gbs.map((v) => ({ value: String(v), label: fmt.gb(v) })), String(p.memoryGB), g, (v) => this.setPkg('gb', (x) => { x.pkg.memoryGB = Number(v); })), 'pkg:memory-size'),
         h('p', { class: 'ed-help' }, mem ? `${mem.name}: ${mem.gbpsPerChannel} GB/s per channel, ${mem.latencyNs} ns, $${mem.dollarsPerGB}/GB.` : ''),
         h('div', { class: 'ed-ro-grid' }, ro.ch, ro.bw), ro.vr),
       this.section('Board',
-        gatedSelect('Cooler', COOLER_ORDER.map((id) => ({ value: id, label: t.coolers[id]!.name, feature: `cooler:${id}` })), p.cooler, g, (v) => this.setPkg('cooler', (x) => { x.pkg.cooler = v; }, true)),
+        help(gatedSelect('Cooler', COOLER_ORDER.map((id) => ({ value: id, label: t.coolers[id]!.name, feature: `cooler:${id}` })), p.cooler, g, (v) => this.setPkg('cooler', (x) => { x.pkg.cooler = v; }, true)), 'pkg:cooler'),
         h('div', { class: 'ed-ro-grid' }, ro.cool, readout('Cooler cost', cool ? `$${cool.cost}` : '-')),
-        capSlider({ label: 'VRM phases', min: 2, max: 24, value: p.vrmPhases, cap: g.cap('vrm', 24), hint: 'More phases: less droop and loss at high current, more cost.', onInput: (v) => this.setPkg('vrm', (x) => { x.pkg.vrmPhases = v; }) }),
-        capSlider({ label: 'Guardband', min: 0, max: 0.3, step: 0.01, value: p.guardband, format: (v) => fmt.pct(v), hint: 'Timing margin. Less = faster clock, more dies fail speed test, shorter life.', onInput: (v) => this.setPkg('guard', (x) => { x.pkg.guardband = v; }) }),
-        capSlider({ label: 'Cache redundancy', min: 0, max: 0.2, step: 0.01, value: p.cacheRedundancy, format: (v) => fmt.pct(v), hint: 'Spare rows in caches. Buys yield with capacity.', onInput: (v) => this.setPkg('red', (x) => { x.pkg.cacheRedundancy = v; }) })),
+        help(capSlider({ label: 'VRM phases', min: 2, max: 24, value: p.vrmPhases, cap: g.cap('vrm', 24), hint: 'More phases: less droop and loss at high current, more cost.', onInput: (v) => this.setPkg('vrm', (x) => { x.pkg.vrmPhases = v; }) }), 'pkg:vrm'),
+        help(capSlider({ label: 'Guardband', min: 0, max: 0.3, step: 0.01, value: p.guardband, format: (v) => fmt.pct(v), hint: 'Timing margin. Less = faster clock, more dies fail speed test, shorter life.', onInput: (v) => this.setPkg('guard', (x) => { x.pkg.guardband = v; }) }), 'pkg:guardband'),
+        help(capSlider({ label: 'Cache redundancy', min: 0, max: 0.2, step: 0.01, value: p.cacheRedundancy, format: (v) => fmt.pct(v), hint: 'Spare rows in caches. Buys yield with capacity.', onInput: (v) => this.setPkg('red', (x) => { x.pkg.cacheRedundancy = v; }) }), 'pkg:redundancy')),
     ];
   }
 
@@ -410,6 +426,7 @@ export class Inspector {
       const s = capSlider({ label: SW_LABEL[k], min: 0, max: 10, step: 0.5, value: d.software.focus[k], cap: locked ? 0 : 10, format: (v) => v.toFixed(1), hint: locked ? `${SW_HINT[k]} Needs research.` : SW_HINT[k],
         onInput: (v) => { this.setPkg(`sw:${k}`, (x) => { x.software.focus[k] = v; }); sync(); } });
       if (locked) s.classList.add('ed-locked');
+      help(s, `sw:${k}`);
       return h('div', { class: 'ed-unit-row' }, s, share);
     });
     queueMicrotask(sync);
