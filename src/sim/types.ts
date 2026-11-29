@@ -314,6 +314,8 @@ export interface ClockTech {
   powerFraction: number;
   /** Fixed jitter, ps. */
   jitterPs: number;
+  /** Extra logic levels added to every pipeline stage (handshake logic in clockless schemes). */
+  stageOverheadLevels: number;
 }
 
 export interface TechCatalog {
