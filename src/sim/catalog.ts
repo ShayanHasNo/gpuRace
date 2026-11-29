@@ -7,6 +7,9 @@ import type {
   TechCatalog,
 } from './types';
 
+/** Leakage per cell at nominal voltage and 25 C, by node (n250 .. n3), in watts. */
+const LEAK_W_PER_CELL = [0.0001, 0.0003, 0.001, 0.004, 0.01, 0.02, 0.03, 0.012, 0.016, 0.022];
+
 /** Build the process node table from the anchor values and per-step rules. */
 function buildNodes(): Record<string, ProcessNode> {
   const ids = ['n250', 'n180', 'n130', 'n90', 'n65', 'n45', 'n28', 'n16', 'n7', 'n3'];
@@ -19,15 +22,11 @@ function buildNodes(): Record<string, ProcessNode> {
 
   // Wire delay: x0.95 per step until n45 (index 5), flat at n28, then +5% per step.
   const wire: number[] = [];
-  // Leakage: x2 per step to n28 (index 6), x0.5 at n16, then x1.5 per step.
-  const leak: number[] = [];
   for (let i = 0; i <= last; i++) {
     if (i === 0) {
       wire.push(45);
-      leak.push(1e-6);
     } else {
       wire.push(i <= 5 ? wire[i - 1] * 0.95 : i === 6 ? wire[i - 1] : wire[i - 1] * 1.05);
-      leak.push(i <= 6 ? leak[i - 1] * 2 : i === 7 ? leak[i - 1] * 0.5 : leak[i - 1] * 1.5);
     }
   }
 
@@ -42,7 +41,9 @@ function buildNodes(): Record<string, ProcessNode> {
       gateDelayPs: round(60 * Math.pow(0.78, i), 4),
       wireDelayPsPerCell: round(wire[i], 4),
       switchNjPerUnit: round(0.0027 * Math.pow(0.55, i), 4),
-      leakWPerUnit: round(leak[i], 4),
+      // Leakage is set per cell and divided by density: it climbs to a crisis around
+      // 45-28 nm, drops with the new transistor structure at 16 nm, then creeps up again.
+      leakWPerUnit: round(LEAK_W_PER_CELL[i] / Math.round(100 * Math.pow(1.7, i)), 4),
       leakDoublingC: 25,
       vNominal: vNom,
       vMin: round(Math.max(vth + 0.15, 0.6 * vNom), 4),

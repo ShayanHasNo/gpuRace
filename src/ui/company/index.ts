@@ -1,4 +1,5 @@
 /** Company screen: finances, staff, saved designs (tape-out), product line and news. */
+import { salaryAt } from '../../game/game';
 import type { App } from '../app';
 import type { GameState, Product, Staff } from '../../game/types';
 import { manufacture } from '../../sim/manufacturing';
@@ -11,17 +12,12 @@ import {
 
 const ROLES: Array<{ key: keyof Staff; label: string; blurb: string; weight: number }> = [
   { key: 'engineers', label: 'Engineers', blurb: 'Shorten tape-out lead time and keep silicon on schedule.', weight: 1 },
-  { key: 'researchers', label: 'Researchers', blurb: 'Generate research points that unlock process, blocks and features.', weight: 1.25 },
-  { key: 'driverDevs', label: 'Driver developers', blurb: 'Build the software budget and mature drivers for each architecture.', weight: 0.9 },
+  { key: 'researchers', label: 'Researchers', blurb: 'Generate research points that unlock process, blocks and features.', weight: 1 },
+  { key: 'driverDevs', label: 'Driver developers', blurb: 'Build the software budget and mature drivers for each architecture.', weight: 1 },
 ];
-/** Fallback monthly salary per weight-1 head when no finance history exists yet. */
-const BASE_SALARY = 8000;
-
+/** Everyone is paid the same; the figure rises with the calendar. */
 function salaryUnit(s: GameState): number {
-  const last = s.finance[s.finance.length - 1];
-  const heads = ROLES.reduce((t, r) => t + s.staff[r.key] * r.weight, 0);
-  if (last && last.salaries > 0 && heads > 0) return last.salaries / heads;
-  return BASE_SALARY;
+  return salaryAt(s.month);
 }
 
 export function mountCompanyScreen(root: HTMLElement, app: App, params?: { designId?: string }): () => void {

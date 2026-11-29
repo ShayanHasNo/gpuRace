@@ -22,7 +22,9 @@ function it(
   id: string, name: string, category: ResearchCategory, availableMonth: number, cost: number,
   prereqs: string[], unlocks: Feature[], description: string,
 ): ResearchItem {
-  return { id, name, description, category, cost, prereqs, unlocks, availableMonth };
+  // Ideas dated to the first sixteen months are on the table from day one, so a new
+  // company always has something to research.
+  return { id, name, description, category, cost, prereqs, unlocks, availableMonth: availableMonth <= 16 ? 0 : availableMonth };
 }
 
 export const RESEARCH: ResearchItem[] = [

@@ -88,7 +88,14 @@ export interface Game {
 }
 
 export function createGame(tech: TechCatalog, initial?: GameState): Game {
-  let state = initial ?? newGameState('Untitled Silicon', 1);
+  /** Rivals already have products on shelves when the player starts. */
+  const seedRivals = (s: GameState): GameState => {
+    const rt = rivalTick(s, tech);
+    s.rivals = rt.rivals;
+    for (const p of rt.products) s.products.push(p);
+    return s;
+  };
+  let state = initial ?? seedRivals(newGameState('Untitled Silicon', 1));
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
   const news = (tone: NewsItem['tone'], text: string) => {
@@ -382,7 +389,8 @@ export function createGame(tech: TechCatalog, initial?: GameState): Game {
       return ok();
     },
     newGame(companyName, seed) {
-      state = newGameState(companyName, seed ?? ((Date.now() & 0x7fffffff) || 1));
+      state = seedRivals(newGameState(companyName, seed ?? ((Date.now() & 0x7fffffff) || 1)));
+      for (const p of state.products) checkRecords(p);
       notify();
       return ok();
     },

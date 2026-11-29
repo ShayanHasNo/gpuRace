@@ -78,10 +78,11 @@ describe('catalog', () => {
     for (let i = idx('n16'); i < nodes.length; i++) {
       expect(nodes[i].wireDelayPsPerCell).toBeGreaterThan(nodes[i - 1].wireDelayPsPerCell);
     }
-    // leakage doubles to n28, drops at n16, then rises
-    for (let i = 1; i <= idx('n28'); i++) expect(nodes[i].leakWPerUnit).toBeCloseTo(nodes[i - 1].leakWPerUnit * 2, 9);
-    expect(TECH.nodes.n16.leakWPerUnit).toBeLessThan(TECH.nodes.n28.leakWPerUnit);
-    for (let i = idx('n7'); i < nodes.length; i++) expect(nodes[i].leakWPerUnit).toBeGreaterThan(nodes[i - 1].leakWPerUnit);
+    // leakage per cell climbs to n28, drops at n16, then rises again
+    const perCell = (n: (typeof nodes)[number]) => n.leakWPerUnit * n.density;
+    for (let i = 1; i <= idx('n28'); i++) expect(perCell(nodes[i])).toBeGreaterThan(perCell(nodes[i - 1]));
+    expect(perCell(TECH.nodes.n16)).toBeLessThan(perCell(TECH.nodes.n28));
+    for (let i = idx('n7'); i < nodes.length; i++) expect(perCell(nodes[i])).toBeGreaterThan(perCell(nodes[i - 1]));
   });
 
   it('voltages are consistent', () => {

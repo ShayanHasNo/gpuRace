@@ -29,8 +29,8 @@ export const SEGMENTS: MarketSegment[] = [
     baseUnits: 500_000,
     growth: 0.02,
     benchmarkWeights: w({ raster: 0.5, esports: 0.2, mobile: 0.2, workstation: 0.1 }),
-    budget: 45,
-    budgetGrowth: 0.01,
+    budget: 120,
+    budgetGrowth: 0.045,
     priceSensitivity: 0.95,
     powerSensitivity: 0.6,
     reliabilitySensitivity: 0.8,
@@ -45,8 +45,8 @@ export const SEGMENTS: MarketSegment[] = [
     baseUnits: 250_000,
     growth: 0.06,
     benchmarkWeights: w({ raster: 0.65, esports: 0.25, compute: 0.05, workstation: 0.05 }),
-    budget: 120,
-    budgetGrowth: 0.025,
+    budget: 180,
+    budgetGrowth: 0.045,
     priceSensitivity: 0.75,
     powerSensitivity: 0.4,
     reliabilitySensitivity: 0.5,
@@ -61,7 +61,7 @@ export const SEGMENTS: MarketSegment[] = [
     baseUnits: 50_000,
     growth: 0.08,
     benchmarkWeights: w({ raster: 0.75, esports: 0.1, compute: 0.1, workstation: 0.05 }),
-    budget: 350,
+    budget: 450,
     budgetGrowth: 0.05,
     priceSensitivity: 0.3,
     powerSensitivity: 0.15,
@@ -75,10 +75,10 @@ export const SEGMENTS: MarketSegment[] = [
     name: 'Esports & competitive',
     description: 'Competitive players chasing frame rate and consistent frame times on small scenes. A small crowd that grows fast.',
     baseUnits: 25_000,
-    growth: 0.14,
+    growth: 0.1,
     benchmarkWeights: w({ esports: 0.75, raster: 0.25 }),
-    budget: 220,
-    budgetGrowth: 0.03,
+    budget: 300,
+    budgetGrowth: 0.04,
     priceSensitivity: 0.5,
     powerSensitivity: 0.25,
     reliabilitySensitivity: 0.5,
@@ -141,14 +141,14 @@ export const SEGMENTS: MarketSegment[] = [
     baseUnits: 80_000,
     growth: 0.12,
     benchmarkWeights: w({ mobile: 0.8, raster: 0.2 }),
-    budget: 40,
-    budgetGrowth: 0.01,
+    budget: 110,
+    budgetGrowth: 0.035,
     priceSensitivity: 0.7,
     powerSensitivity: 1,
     reliabilitySensitivity: 0.6,
     compatibilitySensitivity: 0.7,
-    powerComfortW: 6,
-    powerGrowth: 0.02,
+    powerComfortW: 8,
+    powerGrowth: 0.04,
   },
 ];
 
@@ -198,13 +198,13 @@ export function segmentWeightsAt(segment: MarketSegment, month: number): Record<
 
 /**
  * Yearly growth overrides by segment: from each listed month on, the growth rate changes.
- * AI/datacentre: flat until 2012, explosive (x1.9/yr) to 2024, then +30%/yr.
+ * AI/datacentre: +5%/yr until 2012, explosive (x1.6/yr) to 2024, then +15%/yr.
  * HPC levels off to +6%/yr after 2015.
  */
 const GROWTH_SCHEDULE: Record<string, { from: number; growth: number }[]> = {
   ai: [
-    { from: 168, growth: 0.9 },
-    { from: 312, growth: 0.3 },
+    { from: 168, growth: 0.6 },
+    { from: 312, growth: 0.15 },
   ],
   hpc: [{ from: 204, growth: 0.06 }],
 };

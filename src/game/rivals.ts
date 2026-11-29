@@ -20,7 +20,6 @@
  * executor counts get large.
  */
 import { evaluate } from '../sim/evaluate';
-import { analyzeLayout } from '../sim/layout';
 import { WORKLOAD_BY_ID } from '../sim/workloads';
 import { makeRng, type Rng } from '../sim/rng';
 import type {
@@ -479,7 +478,6 @@ function buildDesign(rival: Rival, month: number, tech: TechCatalog, seed: numbe
     take(x, w);
     blocks.push({ id: `pwr${p}`, kind: 'power', x, y: bandY, w, h: bandH, voltage });
   }
-  // Leftover band cells: extra power delivery where it fits (no extra block if over budget).
 
   // ---- Slices ----------------------------------------------------------------------------
   const unitsBase = (): ComputeBlock['units'] => {
@@ -502,7 +500,6 @@ function buildDesign(rival: Rival, month: number, tech: TechCatalog, seed: numbe
   };
 
   let slotIndex = 0;
-  let execCount = 0;
   for (let s = 0; s < S; s++) {
     for (let half = 0; half < 2; half++) {
       const top = half === 0;
@@ -592,7 +589,6 @@ function buildDesign(rival: Rival, month: number, tech: TechCatalog, seed: numbe
           });
           link(l2Id, fid, lanesBase);
           link(useRouters ? routerIds[s] ?? 'sched' : 'sched', fid, 2);
-          execCount++;
           cws -= fw;
         }
         const ub = unitsBase();
@@ -618,7 +614,6 @@ function buildDesign(rival: Rival, month: number, tech: TechCatalog, seed: numbe
         });
         link(memSide, id, lanesBase);
         link(useRouters ? routerIds[s] ?? 'sched' : 'sched', id, 2);
-        execCount++;
       }
     }
   }
@@ -647,7 +642,6 @@ function buildDesign(rival: Rival, month: number, tech: TechCatalog, seed: numbe
     },
     software: { focus: softFocus },
   };
-  void execCount;
   return design;
 }
 
@@ -729,9 +723,4 @@ export function rivalTick(
     return next;
   });
   return { products, rivals, news };
-}
-
-/** True when a generated design passes structural validation. Exposed for tests/tools. */
-export function isValidDesign(design: GpuDesign, tech: TechCatalog): boolean {
-  return analyzeLayout(design, tech).valid;
 }
