@@ -1,4 +1,4 @@
-/** Full-window walkable office with stub station overlays. Open /world-demo.html. */
+/** Full-window walkable apartment with stub station overlays. Open /world-demo.html. */
 import { mountWorld } from './world/engine';
 import { OFFICE } from './world/map';
 import type { StationId, WorldActivity } from './world/types';
@@ -42,7 +42,7 @@ function close() {
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 overlay.addEventListener('pointerdown', close);
 
-const STATIONS: StationId[] = ['executive', 'architecture', 'testing', 'research', 'software', 'conference', 'hardware-lab', 'fab'];
+const STATIONS: StationId[] = ['executive', 'architecture', 'testing', 'research', 'software', 'conference', 'handbook'];
 for (const st of STATIONS) {
   const b = document.createElement('button');
   b.textContent = st;

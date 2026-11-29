@@ -3,9 +3,10 @@ import { TILE } from '../types';
 import { PAL, canvas, strHash, type Ctx } from './util';
 import { furniture } from './furniture';
 import { equipment } from './equipment';
+import { apartment } from './apartment';
 import type { ObjSpec } from './spec';
 
-const SPECS: Record<string, ObjSpec> = { ...furniture, ...equipment };
+const SPECS: Record<string, ObjSpec> = { ...furniture, ...equipment, ...apartment };
 const PAD = 2;
 
 interface Built { cv: HTMLCanvasElement; hi: HTMLCanvasElement | null; rise: number }

@@ -20,8 +20,8 @@ interface Depth { size: number; len: number; slope: number; alpha: number; col: 
 // slope = px of horizontal drift per px of fall (rain leans to the right)
 const DEPTHS: Depth[] = [
   { size: 224, len: 3, slope: 0.22, alpha: 0.22, col: NIGHT.rainFar, vx: 0.34, vy: 1.5, count: 70, gust: 0.4 },
-  { size: 192, len: 5, slope: 0.25, alpha: 0.42, col: NIGHT.rain, vx: 0.62, vy: 2.6, count: 52, gust: 0.7 },
-  { size: 160, len: 8, slope: 0.28, alpha: 0.62, col: '#d6e6ff', vx: 1.1, vy: 4.2, count: 30, gust: 1 },
+  { size: 192, len: 5, slope: 0.25, alpha: 0.38, col: NIGHT.rain, vx: 0.62, vy: 2.6, count: 40, gust: 0.7 },
+  { size: 160, len: 8, slope: 0.28, alpha: 0.5, col: '#d6e6ff', vx: 1.1, vy: 4.2, count: 20, gust: 1 },
 ];
 const LEVELS = 4;
 const rainTiles = new Map<string, HTMLCanvasElement>();
@@ -118,9 +118,9 @@ export function renderPuddles(ctx: Ctx, x: number, y: number, w: number, h: numb
   for (let cy = r0; cy <= r1; cy++) {
     for (let cx = c0; cx <= c1; cx++) {
       const hc = hash2(cx, cy, 700);
-      if ((hc & 255) / 255 > 0.25 + intensity * 0.65) continue;
-      const per = 70 + (hc >> 8) % 70;
-      const ph = (hc >> 16) % per;
+      if ((hc & 255) / 255 > 0.1 + intensity * 0.55) continue;
+      const per = 70 + (hc >>> 8) % 70;
+      const ph = (hc >>> 16) % per;
       const age = (t + ph) % per;
       const cyc = Math.floor((t + ph) / per);
       // pick a spot in the cell that is actually water (three tries)
@@ -128,7 +128,7 @@ export function renderPuddles(ctx: Ctx, x: number, y: number, w: number, h: numb
       for (let k = 0; k < 3; k++) {
         const hh = hash2(cx * 31 + k, cy * 17 + cyc, 701);
         px = cx * CELL_W + 4 + (hh % (CELL_W - 8));
-        py = cy * CELL_H + 3 + ((hh >> 8) % (CELL_H - 6));
+        py = cy * CELL_H + 3 + ((hh >>> 8) % (CELL_H - 6));
         if (isWater(px, py)) { ok = true; break; }
       }
       if (!ok) continue;

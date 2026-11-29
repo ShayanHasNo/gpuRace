@@ -30,8 +30,8 @@ export const isWater = (gx: number, gy: number) => waterLevel(gx, gy) > WATER_TH
 const NEON_HUES = [NIGHT.pink, NIGHT.cyan, NIGHT.amber, NIGHT.violet];
 function patioPixel(gx: number, gy: number, tv: number): string {
   const row = gy >> 3, yy = gy & 7;
-  const off = hash2(row, 4, 9) % 32;
-  const px = (gx + off) & 31, plank = (gx + off) >> 5;
+  const off = hash2(row, 4, 9) % 64;
+  const px = (gx + off) & 63, plank = (gx + off) >> 6;
   const pt = ((hash2(plank & 3, row, 7) & 255) / 255 - 0.5) * 0.1;
   let deck = shade(NIGHT.deck, pt + tv * 0.04);
   const n = noise(gx, gy, 3);
@@ -52,11 +52,11 @@ function patioPixel(gx: number, gy: number, tv: number): string {
   if (groove) w = mix(w, deck, 0.55);
   const huePos = vnoise(((gx % 128) + 128) % 128 / 24, 0.5, 6, 2, 63);
   const hue = huePos < 0.4 ? NIGHT.pink : huePos < 0.75 ? NIGHT.cyan : huePos < 0.9 ? NIGHT.amber : NIGHT.violet;
-  const colStrong = noise(gx, 1, 32) < 0.34;
-  const colFaint = noise(gx >> 1, 2, 33) < 0.5;
+  const colStrong = noise(gx, 1, 32) < 0.2;
+  const colFaint = noise(gx >> 1, 2, 33) < 0.3;
   const smear = noise(gx, gy >> 1, 34) < (colStrong ? 0.8 : 0.4);
   if (smear && (colStrong || colFaint)) {
-    const k = (colStrong ? 0.62 : 0.26) * (0.55 + 0.45 * depth);
+    const k = (colStrong ? 0.55 : 0.2) * (0.55 + 0.45 * depth);
     w = mix(w, hue, k);
     if (colStrong && noise(gx, gy, 35) > 0.9) w = mix(w, '#ffffff', 0.35);
   }
@@ -92,15 +92,15 @@ function buildFloor(floor: Exclude<Floor, 'none'>, lx: number, ly: number): HTML
         }
         case 'warmwood': {
           const r = gy >> 3, yy = gy & 7;
-          const off = hash2(r, 2, 19) % 32;
-          const px = (gx + off) & 31;
-          const plank = (gx + off) >> 5;
-          const ph = hash2(plank & 3, r, 17);
+          const off = hash2(r, 2, 19) % 64;
+          const px = (gx + off) & 63;
+          const plank = (gx + off) >> 6;
+          const ph = hash2(plank & 1, r, 17);
           const pt = ((ph & 255) / 255 - 0.5) * 0.14;
           const b = shade(base.warmwood, pt + tv * 0.03);
           col = b;
           if (yy === 7) col = shade(b, -0.38);
-          else if (px === 0) col = shade(b, -0.34);
+          else if (px === 0) col = shade(b, -0.22);
           else if (yy === 0) col = shade(b, 0.1);
           else {
             const g = noise(px >> 2, r * 8 + yy, 21);

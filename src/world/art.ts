@@ -14,6 +14,8 @@ import type { Dir, Floor, LightTone, ObjectState, WorldObject } from './types';
 import { drawFloorTile } from './art/floors';
 import { drawWallTile } from './art/walls';
 import { drawObjectArt } from './art/objects';
+import { renderSkyline } from './art/night';
+import { renderRain, renderPuddles, renderGlow } from './art/weather';
 import { charSprite, LOOK_DEFS, PLAYER_DEF } from './art/chars';
 
 type Ctx = CanvasRenderingContext2D;
@@ -71,40 +73,20 @@ export function drawPlayer(ctx: Ctx, dir: Dir, frame: number, x: number, y: numb
  * distant layers more slowly than near ones (parallax). Animated by `tick` (60 per second).
  */
 export function drawSkyline(ctx: Ctx, x: number, y: number, w: number, h: number, camX: number, tick: number): void {
-  void camX;
-  void tick;
-  ctx.fillStyle = '#12101c';
-  ctx.fillRect(x, y, w, h);
+  renderSkyline(ctx, x, y, w, h, camX, tick);
 }
 
 /** Rain falling through the world-space rectangle (outdoor areas and the skyline). */
 export function drawRain(ctx: Ctx, x: number, y: number, w: number, h: number, intensity: number, tick: number): void {
-  void ctx;
-  void x;
-  void y;
-  void w;
-  void h;
-  void intensity;
-  void tick;
+  renderRain(ctx, x, y, w, h, intensity, tick);
 }
 
 /** Ripples and splashes on a wet outdoor floor rectangle. */
 export function drawPuddles(ctx: Ctx, x: number, y: number, w: number, h: number, intensity: number, tick: number): void {
-  void ctx;
-  void x;
-  void y;
-  void w;
-  void h;
-  void intensity;
-  void tick;
+  renderPuddles(ctx, x, y, w, h, intensity, tick);
 }
 
 /** A soft pool of light centred on (cx, cy), radius in pixels. Drawn additively by the engine. */
 export function drawGlow(ctx: Ctx, cx: number, cy: number, radius: number, tone: LightTone, strength: number): void {
-  void ctx;
-  void cx;
-  void cy;
-  void radius;
-  void tone;
-  void strength;
+  renderGlow(ctx, cx, cy, radius, tone, strength);
 }

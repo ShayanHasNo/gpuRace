@@ -83,13 +83,6 @@ function halo(c: Ctx, x: number, y: number, w: number, h: number, col: string, a
     c.fillRect(x - k, y - k, w + k * 2, h + k * 2);
   }
 }
-function glowDot(c: Ctx, x: number, y: number, r: number, col: string, a: number) {
-  for (let k = r; k >= 1; k--) {
-    c.fillStyle = rgba(col, a * (1 - k / (r + 1)));
-    c.fillRect(x - k, y - k, k * 2 + 1, k * 2 + 1);
-  }
-}
-
 /** Vertical dithered gradient overlay: alpha 0 at y0, aMax at y1 (stepped). */
 function hazeBand(c: Ctx, Lw: number, y0: number, y1: number, col: string, aMax: number, steps = 6) {
   const [r, g, b] = hex2rgb(col);
@@ -679,7 +672,7 @@ export function renderSkyline(ctx: Ctx, x: number, y: number, w: number, h: numb
   const key = `${w}x${h}`;
   let S = built.get(key);
   if (!S) {
-    if (built.size > 3) built.clear();
+    if (built.size > 7) built.clear();
     S = buildSkyline(w, h);
     built.set(key, S);
   }

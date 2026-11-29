@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OFFICE, REQUIRED_STATIONS, stationCandidates, validateMap } from '../src/world/map';
+import { APARTMENT, OFFICE, REQUIRED_STATIONS, glassRowOf, stationCandidates, validateMap } from '../src/world/map';
+import { flicker, pickScale } from '../src/world/engine';
 import { findPath, flood, pathCost, walkable, type Grid } from '../src/world/pathfind';
 import { FEET_H, FEET_HW, boxBlocked, buildGrid, feetBox, moveBody, moveWithAssist, rectsOverlap, rng, standSpots, tileCenter, tileOf, wallOpenMask } from '../src/world/geom';
 import { pickTarget } from '../src/world/interact';
@@ -35,39 +36,105 @@ function dijkstra(g: Grid, a: { x: number; y: number }, b: { x: number; y: numbe
   return d[b.y * g.w + b.x]!;
 }
 
-describe('office map', () => {
+describe('apartment map', () => {
+  const grid = buildGrid(OFFICE);
+  const dist = flood(grid, OFFICE.spawn);
+  const reach = (x: number, y: number) => walkable(grid, x, y) && dist[y * OFFICE.width + x]! >= 0;
+  const patio = OFFICE.rooms.find((r) => r.outdoor)!;
+  const gy = glassRowOf(OFFICE);
+
   it('is valid', () => {
     expect(validateMap(OFFICE)).toEqual([]);
+    expect(APARTMENT).toBe(OFFICE);
   });
 
-  it('has the expected size and rooms', () => {
-    expect(OFFICE.width).toBe(56);
-    expect(OFFICE.height).toBe(36);
+  it('is a small loft: skyline band, patio, glass row, one open interior', () => {
+    expect(OFFICE.width).toBeGreaterThanOrEqual(30);
+    expect(OFFICE.width).toBeLessThanOrEqual(34);
+    const bd = OFFICE.backdrop!;
+    expect(bd).toMatchObject({ kind: 'city-night', y: 0 });
+    expect(bd.rows).toBeGreaterThanOrEqual(9);
+    expect(bd.rows).toBeLessThanOrEqual(10);
+    expect(patio).toMatchObject({ name: 'Patio', floor: 'patio', y: bd.rows, h: 3 });
+    expect(patio.w).toBeGreaterThanOrEqual(OFFICE.width * 0.7);
+    expect(gy).toBe(patio.y + patio.h);
     const names = OFFICE.rooms.map((r) => r.name);
-    for (const n of ['Executive Office', 'Architecture Lab', 'Computational Testing Lab', 'Research Lab', 'Software Corner', 'Conference Room', 'Break Nook']) expect(names).toContain(n);
-    for (const r of OFFICE.rooms.filter((r) => r.id !== 'corridor')) expect(Math.max(r.w, r.h)).toBeLessThanOrEqual(15);
+    for (const n of ['Design desk', 'Test bench', 'Research nook', "Founder's desk", 'Lounge', 'Software desk', 'Kitchenette', 'Patio']) expect(names).toContain(n);
+    const interior = OFFICE.rooms.filter((r) => !r.outdoor);
+    for (const r of interior) expect(r.floor === 'warmwood' || r.id === 'closet').toBe(true);
+    const depth = Math.max(...interior.map((r) => r.y + r.h)) - (gy + 1);
+    expect(depth).toBeGreaterThanOrEqual(14);
+    expect(depth).toBeLessThanOrEqual(15);
+    expect(OFFICE.darkness!).toBeGreaterThanOrEqual(0.45);
+    expect(OFFICE.darkness!).toBeLessThanOrEqual(0.55);
+    // spawn inside, facing the view
+    expect(OFFICE.spawn.facing).toBe('up');
+    expect(OFFICE.spawn.y).toBeGreaterThan(gy);
   });
 
-  it('labels the lease doors and the architecture station', () => {
+  it('labels the stations and has no lease doors', () => {
     const by = (s: string) => OFFICE.objects.find((o) => o.station === s)!;
-    expect(by('hardware-lab').label).toBe('Hardware lab — for lease');
-    expect(by('fab').label).toBe('Manufacturing wing — not built');
     expect(by('architecture').label).toBe('Architecture workstation');
-    expect(by('hardware-lab').kind).toBe('leaseDoor');
+    expect(by('handbook')).toMatchObject({ kind: 'referenceStand', label: 'Engineering handbook' });
+    expect(by('testing')).toMatchObject({ kind: 'testBench', label: 'Test bench' });
+    expect(by('executive')).toMatchObject({ kind: 'executiveDesk', label: "Founder's desk" });
+    expect(by('conference')).toMatchObject({ kind: 'conferenceTable', label: 'Coffee table: market review' });
+    expect(REQUIRED_STATIONS.slice().sort()).toEqual(['architecture', 'conference', 'executive', 'handbook', 'research', 'software', 'testing']);
+    expect(OFFICE.objects.some((o) => o.kind === 'leaseDoor' || o.station === 'hardware-lab' || o.station === 'fab')).toBe(false);
+    // the test bench sits by the glass
+    expect(by('testing').y - gy).toBeLessThanOrEqual(2);
+  });
+
+  it('builds the glass wall with one two-tile door', () => {
+    const glass = OFFICE.objects.filter((o) => o.kind === 'glassWall' || o.kind === 'glassDoor');
+    for (const g of glass) expect(g.y).toBe(gy);
+    const doors = glass.filter((g) => g.kind === 'glassDoor');
+    expect(doors).toHaveLength(1);
+    expect(doors[0]!.w).toBe(2);
+    expect(doors[0]!.solid).toBe(false);
+    for (let x = 0; x < OFFICE.width; x++) {
+      const inDoor = x >= doors[0]!.x && x < doors[0]!.x + 2;
+      expect(walkable(grid, x, gy), `glass row x=${x}`).toBe(inDoor);
+    }
+    for (const k of ['railing', 'planter', 'patioTable', 'patioChair', 'stringLights'] as const) expect(OFFICE.objects.some((o) => o.kind === k && o.y >= patio.y && o.y < patio.y + patio.h), k).toBe(true);
+  });
+
+  it('the patio is reachable from spawn, only through the glass door', () => {
+    const door = OFFICE.objects.find((o) => o.kind === 'glassDoor')!;
+    let tiles = 0;
+    for (let y = patio.y; y < patio.y + patio.h; y++) for (let x = patio.x; x < patio.x + patio.w; x++) if (reach(x, y)) tiles++;
+    expect(tiles).toBeGreaterThan(30);
+    const p = findPath(grid, OFFICE.spawn, { x: 25, y: 12 })!;
+    expect(p).not.toBeNull();
+    const crossing = p.filter((t) => t.y === gy);
+    expect(crossing.length).toBeGreaterThan(0);
+    for (const t of crossing) expect(t.x >= door.x && t.x < door.x + door.w).toBe(true);
+    // nothing in the backdrop band is walkable
+    for (let y = 0; y < OFFICE.backdrop!.rows; y++) for (let x = 0; x < OFFICE.width; x++) expect(walkable(grid, x, y)).toBe(false);
   });
 
   it('validateMap catches broken maps', () => {
-    const bad: WorldMap = { ...OFFICE, objects: OFFICE.objects.filter((o) => o.station !== 'research') };
-    expect(validateMap(bad).some((e) => e.includes('research'))).toBe(true);
-    const walled: WorldMap = { ...OFFICE, objects: [...OFFICE.objects, { id: 'x', kind: 'plant', x: 0, y: 0, w: 1, h: 1, solid: true }] };
-    expect(validateMap(walled).some((e) => e.includes('overlaps wall'))).toBe(true);
-    const dup: WorldMap = { ...OFFICE, objects: [...OFFICE.objects, { id: 'y', kind: 'plant', x: 34, y: 6, w: 1, h: 1, solid: true }] };
-    expect(validateMap(dup).some((e) => e.includes('overlap'))).toBe(true);
+    const has = (m: WorldMap, s: string) => validateMap(m).some((e) => e.includes(s));
+    expect(has({ ...OFFICE, objects: OFFICE.objects.filter((o) => o.station !== 'research') }, 'research')).toBe(true);
+    expect(has({ ...OFFICE, objects: [...OFFICE.objects, { id: 'x', kind: 'plant', x: 0, y: 20, w: 1, h: 1, solid: true }] }, 'overlaps wall')).toBe(true);
+    expect(has({ ...OFFICE, objects: [...OFFICE.objects, { id: 'y', kind: 'plant', x: 4, y: 15, w: 1, h: 1, solid: true }] }, 'overlap')).toBe(true);
+    // walkable tile in the skyline band
+    const sky = OFFICE.tiles.slice();
+    sky[4] = '.' + sky[4]!.slice(1);
+    expect(has({ ...OFFICE, tiles: sky }, 'backdrop row 4')).toBe(true);
+    // a pane off the glass row
+    expect(has({ ...OFFICE, objects: OFFICE.objects.map((o) => (o.id === 'glass-4' ? { ...o, y: 16 } : o)) }, 'not on the glass row')).toBe(true);
+    // a missing pane leaves a gap that is not the door
+    expect(has({ ...OFFICE, objects: OFFICE.objects.filter((o) => o.id !== 'glass-20') }, 'not a glassDoor')).toBe(true);
+    // a closed door cuts the patio off
+    const shut = { ...OFFICE, objects: OFFICE.objects.map((o) => (o.kind === 'glassDoor' ? { ...o, solid: true } : o)) };
+    expect(has(shut, 'not reachable from spawn')).toBe(true);
+    expect(has(shut, 'must be walk-through')).toBe(true);
+    // lights must be inside the map
+    expect(has({ ...OFFICE, lights: [...OFFICE.lights!, { x: 40, y: 3, radius: 2, tone: 'warm', strength: 0.5 }] }, 'outside the map')).toBe(true);
   });
 
   it('every station has a reachable interaction tile that targets it', () => {
-    const grid = buildGrid(OFFICE);
-    const dist = flood(grid, OFFICE.spawn);
     const cands = stationCandidates(OFFICE);
     for (const st of REQUIRED_STATIONS) {
       const ob = OFFICE.objects.find((o) => o.station === st)!;
@@ -84,11 +151,55 @@ describe('office map', () => {
     }
   });
 
+  it('has warm, screen and neon light, with neon spilling through the glass', () => {
+    const L = OFFICE.lights!;
+    for (const o of OFFICE.objects.filter((o) => o.kind === 'floorLamp')) {
+      expect(L.some((l) => l.tone === 'warm' && Math.hypot(l.x - (o.x + 0.5), l.y - (o.y + 0.5)) < 1.2), o.id).toBe(true);
+    }
+    const kit = OFFICE.objects.find((o) => o.kind === 'kitchenette')!;
+    expect(L.some((l) => l.tone === 'warm' && l.x >= kit.x && l.x <= kit.x + kit.w && Math.abs(l.y - kit.y) < 1.5)).toBe(true);
+    expect(L.some((l) => l.tone === 'screen')).toBe(true);
+    const neon = L.filter((l) => l.tone.startsWith('neon'));
+    expect(new Set(neon.map((l) => l.tone)).size).toBe(3);
+    expect(neon.some((l) => l.y >= gy && l.y < gy + 2)).toBe(true);
+    expect(neon.some((l) => l.y >= patio.y && l.y < patio.y + patio.h)).toBe(true);
+    expect(L.some((l) => l.flicker)).toBe(true);
+  });
+
   it('marks wall faces with the open mask', () => {
-    // the corridor's north wall above x=10 has floor below it
-    expect(wallOpenMask(OFFICE, 10, 15) & 4).toBe(4);
-    // a wall between two walls left/right and walls nowhere else vertically: outer top row
-    expect(wallOpenMask(OFFICE, 10, 0) & 1).toBe(1);
+    // the divider wall at row 21 has floor on both sides
+    expect(wallOpenMask(OFFICE, 3, 21) & 5).toBe(5);
+    // the south wall has floor above it and the outside below
+    expect(wallOpenMask(OFFICE, 12, 29) & 1).toBe(1);
+  });
+
+  it('NPCs keep their names and roles, and hang out at the couch, kitchenette, whiteboards and patio', () => {
+    expect(OFFICE.npcs.map((n) => `${n.id}/${n.name}/${n.role}`)).toEqual(['ines/Ines Varga/architect', 'dev/Dev Okafor/test', 'rae/Rae Lindqvist/software', 'tomas/Tomas Reyes/research']);
+    const haunts = OFFICE.npcs.flatMap((n) => n.haunts);
+    const near = (kind: string) => haunts.some((h) => OFFICE.objects.some((o) => o.kind === kind && h.x >= o.x - 1 && h.x <= o.x + o.w && h.y >= o.y - 1 && h.y <= o.y + o.h));
+    for (const k of ['sofa', 'kitchenette', 'whiteboard']) expect(near(k), k).toBe(true);
+    expect(haunts.filter((h) => h.y >= patio.y && h.y < patio.y + patio.h).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('view scale', () => {
+  it('shows about 18-22 tiles across at common sizes', () => {
+    for (const [w, h] of [[1440, 900], [1280, 720], [2880, 1800], [2560, 1440], [1920, 1080]] as const) {
+      const s = pickScale(w, h);
+      const across = w / s / 16;
+      expect(across, `${w}x${h}`).toBeGreaterThanOrEqual(17.9);
+      expect(across, `${w}x${h}`).toBeLessThanOrEqual(22.6);
+      expect(h / s / 16).toBeGreaterThanOrEqual(11);
+    }
+  });
+
+  it('flicker is deterministic and stays in range', () => {
+    for (let t = 0; t < 2000; t++) {
+      const f = flicker(3, t);
+      expect(f).toBe(flicker(3, t));
+      expect(f).toBeGreaterThan(0.2);
+      expect(f).toBeLessThanOrEqual(1);
+    }
   });
 });
 
@@ -113,7 +224,7 @@ describe('pathfinding', () => {
     expect(q).toContainEqual({ x: 2, y: 2 });
   });
 
-  it('agrees with BFS distances on the office grid', () => {
+  it('agrees with BFS distances on the apartment grid', () => {
     const grid = buildGrid(OFFICE);
     const dist = flood(grid, OFFICE.spawn);
     const r = rng(3);
@@ -175,50 +286,57 @@ describe('collision', () => {
   });
 
   it('slides along walls instead of stopping', () => {
-    // corridor y 16..18; push up-right against the north wall at x=10
-    let x = 10.5, y = 16.6;
+    // push up-right against the divider wall at row 21 (x 1..6) from the design desk side
+    let x = 2.5, y = 22.6;
     for (let i = 0; i < 60; i++) { const m = moveBody(grid, x, y, 0.06, -0.06); x = m.x; y = m.y; }
-    expect(y).toBeGreaterThan(16 + FEET_H - 1e-3);
-    expect(y).toBeLessThan(16 + FEET_H + 0.01);
-    expect(x).toBeGreaterThan(13.5);
+    expect(y).toBeGreaterThan(22 + FEET_H - 1e-3);
+    expect(y).toBeLessThan(22 + FEET_H + 0.01);
+    expect(x).toBeGreaterThan(5.5);
   });
 
   it('stops flush against a desk and can stand in front of it', () => {
-    // architecture workstation x 16..18, y 6; approach from below
-    let x = 17.5, y = 8.6;
+    // architecture workstation x 2..4, y 23; approach from below
+    let x = 3.5, y = 25.6;
     for (let i = 0; i < 60; i++) { const m = moveBody(grid, x, y, 0, -0.08); x = m.x; y = m.y; }
-    expect(y - FEET_H).toBeGreaterThanOrEqual(7);
-    expect(y - FEET_H).toBeLessThan(7.01);
+    expect(y - FEET_H).toBeGreaterThanOrEqual(24);
+    expect(y - FEET_H).toBeLessThan(24.01);
   });
 
-  it('player steps never enter walls and pass through doorways with the corner assist', () => {
-    const p = makePlayer(20.2, 17.6, 'up'); // slightly off the Architecture Lab door (x 20..21)
+  it('the glass is solid, and the corner assist slips the player through the open door', () => {
+    // straight up into a pane: stopped at the glass
+    const q = makePlayer(8.5, 15.6, 'up');
+    for (let i = 0; i < 120; i++) stepPlayer(q, 0, -1, 1 / 60, grid);
+    expect(q.y).toBeGreaterThan(14);
+    // slightly off the door (x 14..15): nudged through onto the patio
+    const p = makePlayer(13.9, 15.6, 'up');
     for (let i = 0; i < 120; i++) stepPlayer(p, 0, -1, 1 / 60, grid);
-    expect(p.y).toBeLessThan(15);
+    expect(p.y).toBeLessThan(13);
     expect(boxBlocked(grid, p.x, p.y)).toBe(false);
     expect(FEET_HW).toBeLessThan(0.5);
   });
 
   it('NPCs block softly: the player gets through after a short push', () => {
-    const p = makePlayer(10.5, 17.6, 'right');
-    const npc = [{ x: 11.5, y: 17.6 }];
+    const p = makePlayer(17.5, 15.6, 'right');
+    const npc = [{ x: 18.5, y: 15.6 }];
     for (let i = 0; i < 6; i++) stepPlayer(p, 1, 0, 1 / 60, grid, npc);
     const blockedX = p.x;
-    expect(blockedX).toBeLessThan(11.5 - 0.4);
+    expect(blockedX).toBeLessThan(18.5 - 0.4);
     for (let i = 0; i < Math.ceil(PUSH_THROUGH * 60) + 60; i++) stepPlayer(p, 1, 0, 1 / 60, grid, npc);
-    expect(p.x).toBeGreaterThan(12.2);
+    expect(p.x).toBeGreaterThan(19.2);
   });
 
-  it('follows a click-to-move path', () => {
-    const p = makePlayer(26.5, 17.6, 'down');
-    p.path = findPath(grid, tileOf(p.x, p.y), { x: 17, y: 8 }, { diagonal: true });
-    expect(p.path).not.toBeNull();
-    for (let i = 0; i < 60 * 10 && p.path; i++) {
-      stepPlayer(p, 0, 0, 1 / 60, grid);
-      expect(boxBlocked(grid, p.x, p.y)).toBe(false);
+  it('follows a click-to-move path out to the patio and back to a desk', () => {
+    const p = makePlayer(15.5, 18.6, 'up');
+    for (const goal of [{ x: 24, y: 11 }, { x: 3, y: 24 }]) {
+      p.path = findPath(grid, tileOf(p.x, p.y), goal, { diagonal: true });
+      expect(p.path).not.toBeNull();
+      for (let i = 0; i < 60 * 12 && p.path; i++) {
+        stepPlayer(p, 0, 0, 1 / 60, grid);
+        expect(boxBlocked(grid, p.x, p.y)).toBe(false);
+      }
+      expect(p.path).toBeNull();
+      expect(tileOf(p.x, p.y)).toEqual(goal);
     }
-    expect(p.path).toBeNull();
-    expect(tileOf(p.x, p.y)).toEqual({ x: 17, y: 8 });
   });
 });
 
@@ -240,12 +358,13 @@ describe('npc simulation', () => {
   it('runs 10 simulated minutes without leaving walkable tiles or overlapping solids', () => {
     const sim = new NpcSim(OFFICE, grid, { seed: 5 });
     const r = rng(9);
-    let player = { x: 26.5, y: 17.6 };
+    let player = { x: 15.5, y: 18.6 };
+    const patioVisits = new Set<string>();
     const visitedModes = new Set<string>();
     const targets = new Set<string>();
     for (let i = 0; i < 60 * 600; i++) {
-      // a wandering player in the corridor, so courtesy waits are exercised
-      if (i % 30 === 0) player = { x: 2 + r() * 50, y: 16.4 + r() * 2.4 };
+      // a wandering player in the open middle of the loft and at the door, so courtesy waits are exercised
+      if (i % 30 === 0) player = r() < 0.3 ? { x: 14 + r() * 2, y: 12.4 + r() * 2.4 } : { x: 2 + r() * 26, y: 18.4 + r() * 3 };
       sim.step(1 / 60, player);
       const tgt = new Set<string>();
       for (const a of sim.actors) {
@@ -261,12 +380,15 @@ describe('npc simulation', () => {
           if (tgt.has(k)) expect.fail(`two NPCs target ${k} (step ${i})`);
           tgt.add(k);
           if (a.mode === 'idle') targets.add(`${a.spec.id}@${k}`);
+          if (a.mode === 'idle' && a.target.y < 13) patioVisits.add(a.spec.id);
         }
       }
     }
     expect(visitedModes.has('walk')).toBe(true);
     expect(visitedModes.has('idle')).toBe(true);
     expect(targets.size).toBeGreaterThan(4);
+    // someone stepped out onto the patio (through the door) at least once
+    expect(patioVisits.size).toBeGreaterThan(0);
   }, 60_000);
 
   it('is deterministic for a seed and reports where people work', () => {
@@ -277,7 +399,7 @@ describe('npc simulation', () => {
     const fresh = new NpcSim(OFFICE, grid, { seed: 1 });
     const w = fresh.workingAt();
     expect(w.get('ines')?.id).toBe('ws-arch-2');
-    expect(w.get('dev')?.id).toBe('bench-2');
+    expect(w.get('dev')?.id).toBe('bench-scope');
     expect(w.get('rae')?.id).toBe('ws-sw-2');
     expect(w.get('tomas')?.id).toBe('ws-res');
     expect(fresh.activeObjectIds().size).toBe(4);
