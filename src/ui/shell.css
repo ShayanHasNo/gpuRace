@@ -60,3 +60,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 .talk-who { font-family: var(--font-head); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-au); }
 .talk-who span { margin-left: 10px; color: var(--c-ink2); }
 .talk-hint { margin-top: 6px; font-size: 13px; color: var(--c-ink2); text-align: right; }
+
+/* The handbook opened from a link inside a station: on top of it, closed with Esc. */
+.handbook-layer { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--c-bg0); }
+.handbook-layer[hidden] { display: none; }
+.handbook-layer > * { flex: 1; min-height: 0; }

@@ -60,11 +60,11 @@ export const MODEL = {
   maxIterations: 40,
 };
 
-type Exec = 'alu' | 'fp' | 'vec' | 'tex';
+export type Exec = 'alu' | 'fp' | 'vec' | 'tex';
 const EXEC: readonly Exec[] = ['alu', 'fp', 'vec', 'tex'];
 
 /** Ops per lane-cycle a unit kind achieves on each op class. */
-const EFF: Record<Exec, Record<OpClass, number>> = {
+export const EFF: Record<Exec, Record<OpClass, number>> = {
   alu: { alu: 1.0, fp: 0.08, vec: 0.03, tex: 0.1, rt: 0.45, mat: 0.02, ras: 0.35 },
   fp: { alu: 0.25, fp: 1.0, vec: 0.25, tex: 0.2, rt: 0.3, mat: 0.15, ras: 0.4 },
   vec: { alu: 0.15, fp: 0.5, vec: 1.0, tex: 0.25, rt: 0.12, mat: 0.6, ras: 0.25 },
@@ -74,7 +74,7 @@ const EFF: Record<Exec, Record<OpClass, number>> = {
 /** How much of the workload's branch rate applies to each op class. */
 export const BRANCHY: Record<OpClass, number> = { alu: 1, fp: 0.1, vec: 0.05, tex: 0.05, rt: 1.5, mat: 0.02, ras: 0.4 };
 
-interface PolicyTraits {
+export interface PolicyTraits {
   /** Logic levels per stage of the dispatch loop. */
   levels: number;
   /** Capacity units needed to dispatch one task per cycle. */
@@ -87,7 +87,7 @@ interface PolicyTraits {
   tail: number;
 }
 
-const POLICY: Record<SchedPolicy, PolicyTraits> = {
+export const POLICY: Record<SchedPolicy, PolicyTraits> = {
   static: { levels: 10, unitsPerTask: 120000, allocation: 0.5, balance: 0.1, tail: 0.2 },
   roundrobin: { levels: 14, unitsPerTask: 160000, allocation: 0.35, balance: 0.45, tail: 0.4 },
   worksteal: { levels: 20, unitsPerTask: 320000, allocation: 0.85, balance: 0.9, tail: 0.6 },
@@ -96,8 +96,8 @@ const POLICY: Record<SchedPolicy, PolicyTraits> = {
 };
 
 /** Elements per vector lane relative to fp32, and storage bits, by numeric format. */
-const FORMAT_PACK: Record<Precision, number> = { fp64: 0.5, fp32: 1, fp16: 2, bf16: 2, int8: 4, int4: 8 };
-const FORMAT_BITS: Record<Precision, number> = { fp64: 64, fp32: 32, fp16: 16, bf16: 16, int8: 8, int4: 4 };
+export const FORMAT_PACK: Record<Precision, number> = { fp64: 0.5, fp32: 1, fp16: 2, bf16: 2, int8: 4, int4: 8 };
+export const FORMAT_BITS: Record<Precision, number> = { fp64: 64, fp32: 32, fp16: 16, bf16: 16, int8: 8, int4: 4 };
 
 /** Miss fraction for a cache of `bytes`, log-interpolated on a measured curve. */
 function missFromCurve(curve: { bytes: number; miss: number }[], bytes: number): number {

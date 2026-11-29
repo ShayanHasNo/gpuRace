@@ -27,6 +27,7 @@ export type StationId =
   | 'executive' // executive desk computer: finances, strategy, time
   | 'conference' // conference table: market, rivals, records
   | 'software' // software workstation: drivers and compiler focus
+  | 'handbook' // reference stand: the engineering handbook
   | 'hardware-lab' // not built yet: for-lease door
   | 'fab'; // not built yet: for-lease door
 
@@ -52,6 +53,7 @@ export type ObjectKind =
   | 'sofa'
   | 'waferCase' // display case with a wafer
   | 'boardRack' // rack of prototype boards
+  | 'referenceStand' // lectern with an open reference binder and a shelf of manuals
   | 'door'
   | 'leaseDoor' // door to space the company does not have yet
   | 'window'

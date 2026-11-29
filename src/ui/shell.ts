@@ -15,9 +15,10 @@ import { mountBenchScreen } from './bench';
 import { mountCompanyScreen } from './company';
 import { mountDesignScreen } from './editor';
 import { mountFeedback } from './feedback';
+import { mountHandbookOverlay, mountHandbookScreen, setHandbookOpener } from './handbook';
 import { button, h, modal, panel, toast } from './kit/kit';
 import { mountMarketScreen } from './market';
-import { mountOnboarding, openPrimer, type Onboarding } from './onboarding';
+import { mountOnboarding, type Onboarding } from './onboarding';
 import { mountRecordsScreen } from './records';
 import { mountResearchScreen } from './research';
 import { mountSoftwareScreen } from './software';
@@ -52,6 +53,7 @@ const STATION_NAMES: Partial<Record<StationId, string>> = {
   executive: 'Executive office',
   conference: 'Conference room',
   software: 'Software desk',
+  handbook: 'Engineering handbook',
 };
 
 export function startApp(root: HTMLElement): void {
@@ -123,6 +125,8 @@ export function startApp(root: HTMLElement): void {
     let openStation: StationId | null = null;
     let closeStation: (() => void) | null = null;
     let onboarding: Onboarding | null = null;
+    /** Entry to open the handbook station at, when it is reached through a link. */
+    let handbookKey: string | null = null;
 
     const stations: Partial<Record<StationId, StationView>> = {
       architecture: { title: 'Architecture workstation', views: [{ label: 'Designer', mount: (host, a, p) => mountDesignScreen(host, a, p) }] },
@@ -151,6 +155,7 @@ export function startApp(root: HTMLElement): void {
         ],
       },
       software: { title: 'Software desk', views: [{ label: 'Drivers', mount: (host, a) => mountSoftwareScreen(host, a) }] },
+      handbook: { title: 'Engineering handbook', views: [{ label: 'Handbook', mount: (host, a) => mountHandbookScreen(host, a, handbookKey ? { key: handbookKey } : undefined) }] },
     };
 
     const enter = (station: StationId, view = 0, params?: { designId?: string }) => {
@@ -206,6 +211,8 @@ export function startApp(root: HTMLElement): void {
       evalContext: game.evalContext,
       navigate(id, params) {
         const target = SCREEN_STATION[id];
+        // Leaving for another station also puts the handbook overlay away.
+        closeHandbook?.();
         enter(target.station, target.view, params);
       },
     };
@@ -233,6 +240,33 @@ export function startApp(root: HTMLElement): void {
       talkLayer.hidden = false;
     };
 
+    // "?" links anywhere open the handbook. From inside a station it comes up as an overlay
+    // and closing it returns to what the player was doing; from the office it is the station.
+    const handbookLayer = h('div', { class: 'handbook-layer', hidden: true });
+    stationLayer.after(handbookLayer);
+    let closeHandbook: (() => void) | null = null;
+    setHandbookOpener((key) => {
+      if (!openStation) {
+        handbookKey = key;
+        enter('handbook');
+        handbookKey = null;
+        return;
+      }
+      closeHandbook?.();
+      handbookLayer.hidden = false;
+      const off = mountHandbookOverlay(handbookLayer, app, key, () => closeHandbook?.());
+      closeHandbook = () => {
+        off();
+        handbookLayer.hidden = true;
+        handbookLayer.replaceChildren();
+        closeHandbook = null;
+      };
+    });
+    teardown.push(() => {
+      closeHandbook?.();
+      setHandbookOpener(null);
+    });
+
     world = mountWorld(worldHost, OFFICE, {
       onInteract: (station) => enter(station),
       onTalk: (npc) => {
@@ -250,8 +284,12 @@ export function startApp(root: HTMLElement): void {
         return;
       }
       if (e.key !== 'Escape' || !openStation || e.defaultPrevented) return;
-      // A dialog inside the station gets Esc first.
+      // A dialog inside the station gets Esc first, then the handbook overlay, then the station.
       if (document.querySelector('.px-modal-backdrop')) return;
+      if (closeHandbook) {
+        closeHandbook();
+        return;
+      }
       closeStation?.();
     };
     window.addEventListener('keydown', onKey);
@@ -280,7 +318,7 @@ export function startApp(root: HTMLElement): void {
     hudLeft.append(h('div', { class: 'hud-stats' }, h('span', { class: 'hud-company' }), dateEl, cashEl));
     hudRight.append(
       travel,
-      button('?', () => openPrimer({ onShowSteps: () => onboarding?.reopen() }), { variant: 'ghost', title: 'How the simulator thinks' }),
+      button('?', () => enter('handbook'), { variant: 'ghost', title: 'Engineering handbook: how a GPU works, how to build one, and what every part does' }),
       h('div', { class: 'hud-next' }, next, chipHost),
       button('Menu', showTitle, { variant: 'ghost', title: 'Back to the title screen (the game saves itself each month)' }),
     );
