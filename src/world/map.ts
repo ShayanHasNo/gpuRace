@@ -102,6 +102,7 @@ const OBJECTS: WorldObject[] = [
 
   // Architecture Lab
   o('arch-board', 'whiteboard', 16, 0, 3, 1, false),
+  o('arch-handbook', 'referenceStand', 19, 1, 1, 1, true, { station: 'handbook', label: 'Engineering handbook' }),
   o('arch-shelf', 'shelf', 22, 1, 2, 1, true),
   o('arch-boards', 'boardRack', 25, 1, 2, 1, true),
   o('ws-arch', 'workstation', 16, 6, 3, 1, true, { facing: 'down', station: 'architecture', label: 'Architecture workstation' }),
@@ -214,7 +215,7 @@ export const OFFICE: WorldMap = {
   spawn: { x: 26, y: 17, facing: 'down' },
 };
 
-export const REQUIRED_STATIONS: StationId[] = ['architecture', 'testing', 'research', 'executive', 'conference', 'software', 'hardware-lab', 'fab'];
+export const REQUIRED_STATIONS: StationId[] = ['architecture', 'testing', 'research', 'executive', 'conference', 'software', 'hardware-lab', 'fab', 'handbook'];
 
 /** Station objects as interaction candidates. */
 export function stationCandidates(map: WorldMap): Candidate<WorldObject>[] {

@@ -23,7 +23,7 @@ const MIN_TILES_DOWN = 12;
 const RISE: Partial<Record<ObjectKind, number>> = {
   workstation: 12, testBench: 12, researchTerminal: 18, executiveDesk: 8, conferenceTable: 4,
   leaseDoor: 18, serverRack: 22, shelf: 18, cabinet: 12, whiteboard: 0, boardRack: 14,
-  oscilloscope: 8, thermalCamera: 14, powerMeter: 6, coffee: 10, plant: 12, sofa: 6, waferCase: 10,
+  oscilloscope: 8, thermalCamera: 14, powerMeter: 6, coffee: 10, plant: 12, sofa: 6, waferCase: 10, referenceStand: 16,
 };
 /** Kinds powered up while a benchmark runs (when in the same room as the testing station). */
 const BENCH_KINDS = new Set<ObjectKind>(['testBench', 'oscilloscope', 'thermalCamera', 'powerMeter']);

@@ -15,6 +15,7 @@ import { drawBlock, drawDieBackground, drawLink } from '../../render/blocks';
 import { drawText } from '../../render/font';
 import { PAL } from '../../render/palette';
 import { button, h, modal } from '../kit/kit';
+import { openHandbook } from '../handbook';
 import './onboarding.css';
 
 const STORAGE_KEY = 'gpurace:onboarding';
@@ -52,7 +53,9 @@ interface Step {
   /** One or two sentences: where to walk, what to use there, what to do and why. */
   why: string;
   /** The station that opens when the step is clicked (a shortcut; the text describes the walk). */
-  screen: ScreenId;
+  screen?: ScreenId;
+  /** Opens something other than a station when clicked (used instead of `screen`). */
+  open?: () => void;
   done(s: GameState, bench: BenchRecord[]): boolean;
 }
 
@@ -86,8 +89,23 @@ function hasComparison(runs: BenchRecord[]): boolean {
   return false;
 }
 
+/** The handbook screen stores its progress here; any read chapter or a remembered page counts as having opened it. */
+const HANDBOOK_KEY = 'silicon-dominion:handbook';
+function handbookOpened(): boolean {
+  try {
+    const raw = localStorage.getItem(HANDBOOK_KEY);
+    if (!raw) return false;
+    const v = JSON.parse(raw) as { read?: unknown; last?: unknown } | null;
+    if (!v || typeof v !== 'object') return false;
+    return (Array.isArray(v.read) && v.read.length > 0) || (typeof v.last === 'string' && v.last.length > 0);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Proxies (the game keeps no "player did X" flags, so each step reads the nearest durable fact):
+ *  0 handbook        : the handbook's saved progress in localStorage shows something was read or opened.
  *  1 edit + save     : any saved design differs from the reference design, two designs are saved,
  *                      or a product exists (taping out needs a saved design).
  *  2 second design   : two saved designs with different contents, or two products.
@@ -101,6 +119,12 @@ function hasComparison(runs: BenchRecord[]): boolean {
  *  8 1,000 units     : summed unitsSold over the player's products.
  */
 const STEPS: Step[] = [
+  {
+    id: 'handbook', title: "Read 'How a GPU works' in the Engineering handbook",
+    why: "Walk to the reference stand in the Architecture Lab (north of the corridor, middle room) and press E, or press the ? in the corner. The first chapter explains what a GPU is before you start designing one.",
+    open: () => { openHandbook('chapter:how-it-works'); },
+    done: () => handbookOpened(),
+  },
   {
     id: 'design', screen: 'design', title: 'Edit the reference design and save it',
     why: 'Walk to the Architecture Lab (north of the corridor, middle room) and press E at the architecture workstation. Move or resize a block, then press Save: every result is computed from your floorplan.',
@@ -165,6 +189,8 @@ export function mountOnboarding(app: App): Onboarding {
     const s = app.store.get();
     const bench = benchHistory();
     const done = STEPS.map((st) => st.done(s, bench));
+    // A step is also done once any later step is: the player evidently got past it.
+    for (let i = done.length - 2; i >= 0; i--) if (done[i + 1]) done[i] = true;
     const sig = `${done.map((d) => (d ? 1 : 0)).join('')}|${open}|${stored.dismissed}`;
     if (!force && sig === lastSig) return;
     lastSig = sig;
@@ -195,10 +221,10 @@ export function mountOnboarding(app: App): Onboarding {
         h(
           'button',
           {
-            class: `ob-step${done[i] ? ' ob-done' : ''}${i === current ? ' ob-current' : ''}`, type: 'button', title: 'Open this station now (the text says how to walk there)',
+            class: `ob-step${done[i] ? ' ob-done' : ''}${i === current ? ' ob-current' : ''}`, type: 'button', title: 'Open this now (the text says how to walk there)',
             onclick: () => {
               open = false;
-              app.navigate(st.screen);
+              if (st.open) st.open(); else if (st.screen) app.navigate(st.screen);
               render(true);
             },
           },

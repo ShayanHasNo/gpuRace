@@ -82,7 +82,7 @@ const SIZES: Record<ObjectKind, [number, number]> = {
   executiveDesk: [3, 2], desk: [2, 1], workstation: [2, 1], chair: [1, 1], testBench: [3, 2], oscilloscope: [1, 1],
   thermalCamera: [1, 1], powerMeter: [1, 1], researchTerminal: [2, 1], whiteboard: [2, 1], conferenceTable: [4, 2],
   serverRack: [1, 1], phone: [1, 1], plant: [1, 1], shelf: [2, 1], cabinet: [1, 1], printer: [1, 1], coffee: [1, 1],
-  sofa: [2, 1], waferCase: [1, 1], boardRack: [2, 1], door: [1, 1], leaseDoor: [1, 1], window: [2, 1], rug: [3, 2], bin: [1, 1],
+  sofa: [2, 1], waferCase: [1, 1], boardRack: [2, 1], door: [1, 1], leaseDoor: [1, 1], window: [2, 1], rug: [3, 2], bin: [1, 1], referenceStand: [1, 1],
 };
 let n = 0;
 function objectRow(kind: ObjectKind, sub = '', size?: [number, number], facing?: Dir, id?: string) {
@@ -108,6 +108,7 @@ function objectRow(kind: ObjectKind, sub = '', size?: [number, number], facing?:
   list.push(objectRow('rug', 'b', [3, 2], undefined, 'rugB')); list.push(objectRow('shelf', 'b', [1, 1], undefined, 'shB'));
   list.push(objectRow('cabinet', '2x1', [2, 1], undefined, 'cabB')); list.push(objectRow('desk', 'b', undefined, undefined, 'deskB'));
   list.push(objectRow('bin', 'b', undefined, undefined, 'binB'));
+  list.push(objectRow('referenceStand', '2x1', [2, 1], undefined, 'refB'));
   // flow layout: each row item is 3 cells (idle, highlighted, active)
   let x = 6, lineY = y, lineH = 0;
   for (const r of list) {

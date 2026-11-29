@@ -366,6 +366,52 @@ export const furniture: Record<string, ObjSpec> = {
       groundShadow(c, 0, H, W);
     },
   },
+  referenceStand: {
+    rise: () => 16, variants: 1,
+    draw(c, W, H) {
+      groundShadow(c, 0, H, W);
+      const wood = T.woodTop, front = T.woodFront;
+      // low shelf along the back with thick manuals standing on it
+      const spines = [mix(PAL.si2, PAL.ink1, 0.45), mix(PAL.cu2, PAL.cu1, 0.4), mix(PAL.violet, PAL.ink1, 0.5), mix(PAL.teal, PAL.ink1, 0.45), mix(PAL.heat2, PAL.cu1, 0.5)];
+      const n = Math.max(5, Math.floor(W / 3));
+      let mx = 0;
+      for (let i = 0; i < n && mx + 2 < W; i++) {
+        const col = spines[(i * 2) % spines.length]!;
+        const bw = Math.min(3, W - mx), bh = 9 + (hash2(i, 4, 8) % 3);
+        const top = -3 - bh;
+        R(c, mx, top, bw, bh, col);
+        R(c, mx, top, bw, 1, shade(col, 0.2)); R(c, mx, top, 1, bh, shade(col, 0.1)); R(c, mx + bw - 1, top, 1, bh, shade(col, -0.2));
+        R(c, mx, top + 2, bw, 1, shade(col, -0.25)); R(c, mx, top + bh - 3, bw, 1, shade(col, -0.25));
+        R(c, mx, top + 4, bw, 2, T.paper); // title label
+        P(c, mx + 1, top + 5, shade(col, -0.35));
+        mx += bw;
+      }
+      if (mx < W) R(c, mx, -9, W - mx, 6, shade(wood, -0.5));
+      R(c, 0, -3, W, 2, shade(wood, 0.1)); R(c, 0, -3, W, 1, shade(wood, 0.25));
+      R(c, 0, -1, W, 3, shade(front, -0.25));
+      // lectern in front (right-aligned when the footprint is wider)
+      const lx = W - 16;
+      R(c, lx + 5, 8, 6, 6, front); R(c, lx + 5, 8, 1, 6, shade(front, 0.1)); R(c, lx + 10, 8, 1, 6, shade(front, -0.2));
+      R(c, lx + 6, 10, 4, 3, shade(front, -0.2));
+      R(c, lx + 3, 14, 10, 2, shade(front, -0.1)); R(c, lx + 3, 14, 10, 1, wood);
+      // sloped desk top
+      R(c, lx + 1, 2, 14, 7, wood); R(c, lx + 1, 2, 14, 1, shade(wood, 0.2)); R(c, lx + 1, 2, 1, 7, shade(wood, 0.08)); R(c, lx + 14, 2, 1, 7, shade(wood, -0.12));
+      R(c, lx + 1, 9, 14, 2, shade(front, -0.05)); R(c, lx + 1, 9, 14, 1, shade(wood, -0.1));
+      // open binder
+      const cover = mix(PAL.si1, PAL.ink1, 0.4);
+      R(c, lx + 2, 3, 12, 7, cover); R(c, lx + 2, 3, 12, 1, shade(cover, 0.18));
+      R(c, lx + 3, 4, 5, 5, T.paper); R(c, lx + 8, 4, 5, 5, shade(T.paper, 0.06));
+      R(c, lx + 8, 4, 1, 5, shade(T.paper, -0.25)); // gutter
+      for (let i = 0; i < 4; i++) R(c, lx + 4, 5 + i, 3 - (i === 3 ? 1 : 0), 1, PAL.ink3); // text lines
+      R(c, lx + 9, 5, 3, 2, mix(T.paper, PAL.si3, 0.4)); // diagram: block, arrow, block
+      R(c, lx + 9, 5, 3, 1, PAL.si3); R(c, lx + 9, 5, 1, 2, PAL.si3); R(c, lx + 11, 5, 1, 2, PAL.si3); R(c, lx + 9, 6, 3, 1, PAL.si3);
+      P(c, lx + 10, 8, PAL.ink3); R(c, lx + 9, 8, 1, 1, PAL.heat2); R(c, lx + 11, 8, 1, 1, PAL.heat2);
+      P(c, lx + 12, 5, PAL.ink3);
+      // ribbon bookmark
+      const rib = mix(PAL.bad, PAL.ink2, 0.35);
+      R(c, lx + 8, 9, 1, 4, rib); P(c, lx + 8, 13, shade(rib, -0.2));
+    },
+  },
   cabinet: {
     rise: () => 12, variants: 2,
     draw(c, W, H, _f, v) {
