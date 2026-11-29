@@ -50,8 +50,11 @@ export const MODEL = {
   /** Link switching energy per lane per cell per cycle at 1 V, relative to one logic unit. */
   linkUnitsPerLaneCell: 4,
   routerUnitsPerGbps: 25,
+  cacheUnitsPerGbps: 12,
   memctlUnitsPerGbps: 10,
+  /** Minimum and maximum rounds of the coupled fixed point. */
   iterations: 6,
+  maxIterations: 40,
 };
 
 type Exec = 'alu' | 'fp' | 'vec' | 'tex';
@@ -342,6 +345,7 @@ export function allocate(
   yBest.set(y);
   sur0.set(surplus);
   const nSurplus0 = nSurplus;
+  let firstSpread = Infinity;
   for (let mode = 0; mode < 2; mode++) {
   y.set(y0);
   surplus.set(sur0);
@@ -349,7 +353,15 @@ export function allocate(
   measure(y);
   let spread = A_S;
   let lambda = 1e-3;
-  for (let it = 0; it < (mode === 0 ? 24 : 60) && spread > 1e-8 && ca - nSurplus > 1; it++) {
+  // The second strategy is only worth running if the first left classes unbalanced.
+  if (mode === 1 && firstSpread < 1e-3) break;
+  let stall = 0;
+  let lastBest = best;
+  let lastSpread = Infinity;
+  for (let it = 0; it < (mode === 0 ? 24 : 60) && spread > 1e-6 && ca - nSurplus > 1 && stall < 14; it++) {
+    stall = best > lastBest * (1 + 1e-5) || spread < lastSpread * 0.99 ? 0 : stall + 1;
+    lastBest = best;
+    lastSpread = spread;
     // Re-check which classes are covered by forced production alone at the current T.
     let changed = false;
     for (let k = 0; k < ca; k++) {
@@ -495,6 +507,7 @@ export function allocate(
     if (!moved) break;
     measure(y);
   }
+  if (mode === 0) firstSpread = spread;
   }
   y.set(yBest);
   // Leave the warm-start prices well conditioned.
@@ -717,8 +730,32 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     if (b.kind === 'power') sources.push({ x: b.x, y: b.y, w: b.w, h: b.h, voltage: clamp(b.voltage, node.vMin, node.vMax) });
   }
 
+  // Group power blocks into rails by voltage, and assign every cell to its block's rail.
+  const rails: PowerSource[][] = [];
+  const railOfBlock = new Map<number, number>();
+  blocks.forEach((b, i) => {
+    if (b.kind !== 'power') return;
+    const v = clamp(b.voltage, node.vMin, node.vMax);
+    let r = rails.findIndex((g) => Math.abs(g[0].voltage - v) < 1e-6);
+    if (r < 0) {
+      r = rails.length;
+      rails.push([]);
+    }
+    rails[r].push({ x: b.x, y: b.y, w: b.w, h: b.h, voltage: v });
+    railOfBlock.set(i, r);
+  });
+  const cellRail = new Int32Array(cells).fill(-1);
+  const railCurrent = new Float32Array(cells);
+  for (let c = 0; c < cells; c++) {
+    const bi = L.occupied[c];
+    if (bi >= 0) cellRail[c] = railOfBlock.get(blocks[bi].kind === 'power' ? bi : L.powerOf[bi]) ?? 0;
+  }
+
   let throughput = 0;
   let lastOpt = 0;
+  let prevThroughput = -1;
+  let prevPeak = -1e9;
+  let prevThrottle = 1;
   let serialRate = 0;
   let totalPower = 0;
   let peakTemp = cooler.ambientC;
@@ -737,13 +774,17 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
   const stallBranch = new Float64Array(n * NC);
   const stallMem = new Float64Array(n * NC);
   const stallDisp = new Float64Array(n);
+  const opsClass = new Float64Array(n * NC);
+  const linkOver = L.links.map(() => 1);
+  const blockOver = blocks.map(() => 1);
+  const feasOf = blocks.map(() => 1);
   // Per executor route traffic: bytes per random / stream touch on each route link.
   const segRandom: number[][] = blocks.map(() => []);
   const segStream: number[][] = blocks.map(() => []);
 
   const workingSet = workload.workingSetBytes * (1 - 0.4 * sw.locality);
 
-  for (let iter = 0; iter < MODEL.iterations; iter++) {
+  for (let iter = 0; iter < MODEL.maxIterations; iter++) {
     // ---- Timing --------------------------------------------------------------------
     for (let i = 0; i < n; i++) {
       const b = blocks[i];
@@ -798,7 +839,11 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       if (cb.kind === 'clock' && cb.targetGHz !== null && cb.targetGHz > 0) fd = Math.min(fd, cb.targetGHz);
       domainClock.set(d, fd);
     }
-    for (let i = 0; i < n; i++) clock[i] = domainClock.get(L.clockOf[i]) ?? 0;
+    // A domain with nothing timed in it (say, a lone cache) runs at the slowest real clock.
+    let slowest = Infinity;
+    for (const f of domainClock.values()) if (f < slowest) slowest = f;
+    if (!Number.isFinite(slowest)) slowest = 0;
+    for (let i = 0; i < n; i++) clock[i] = domainClock.get(L.clockOf[i]) ?? slowest;
     const period = (i: number) => (clock[i] > 0 ? 1000 / clock[i] : 1e6);
 
     // ---- Links ---------------------------------------------------------------------
@@ -816,28 +861,34 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     });
     // M/M/1 delay up to 80% load, then a linear continuation so overload keeps getting worse.
     const queue = (rho: number) => (rho < 0.8 ? 1 / (1 - rho) : 5 + 25 * (rho - 0.8));
-    const gamma = 1 / (iter + 2);
+    const gamma = Math.max(0.4, 1 / (iter + 2));
 
     // ---- Memory latency along each executor's route --------------------------------
+    hitRate.fill(0);
+    hitWeight.fill(0);
     for (const e of execs) {
       const route = L.memRoute[e]!;
       const b = blocks[e];
       const sched = blocks[schedOf[e]];
       const tiled = sched.kind === 'scheduler' && sched.policy === 'tiled';
       const ws = Math.max(1, workingSet * (tiled ? 0.6 : 1) * Math.sqrt(clamp(execShare[e], 1e-6, 1)));
+      // Tiled binning writes and re-reads per-tile lists: extra memory traffic.
+      const traffic = tiled ? 1.25 : 1;
       let g = 1; // fraction of random touches still unresolved
+      let gs = 1; // fraction of stream touches that still need a fetch
       let cmax = 0;
       let path = 0;
+      let paid = 0; // path already charged to an earlier level
       let latRandom = 0;
-      let firstLevel = -1;
+      let latStream = 0;
       let lineBehind = MODEL.touchBytes;
       segRandom[e].length = 0;
       segStream[e].length = 0;
       for (let k = 0; k < route.links.length; k++) {
         const li = route.links[k];
         const at = route.nodes[k];
-        segRandom[e].push(g * lineBehind);
-        segStream[e].push(g * MODEL.touchBytes);
+        segRandom[e].push(g * lineBehind * traffic);
+        segStream[e].push(g * MODEL.touchBytes * traffic);
         path += linkDelay[li] * queue(linkRho[li]);
         const nb = blocks[at];
         if (nb.kind === 'router') {
@@ -856,7 +907,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
           for (const x of execs) if (L.memRoute[x]!.nodes.includes(at)) users++;
           const s = total > 0 && mine > 0 ? mine / total : 1 / Math.max(1, users);
           // Conflict misses: few ways waste part of the array.
-          const ceff = capacityKB[at] * 1024 * Math.pow(s, 0.7) * Math.sqrt(64 / line) * (1 - 0.3 / assoc);
+          const ceff = capacityKB[at] * 1024 * Math.pow(s, 0.7) * Math.min(1, Math.sqrt(64 / line)) * (1 - 0.3 / assoc);
           cmax = Math.max(cmax, ceff) + 0.3 * Math.min(cmax, ceff);
           const alpha = workload.localityAlpha;
           const gNew = Math.min(g, 1 / (1 + Math.pow(cmax / (MODEL.halfMissFraction * ws), alpha)));
@@ -866,20 +917,27 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
               cell.delayFactor +
             0.25 * (nb.w + nb.h) * node.wireDelayPsPerCell +
             0.5 * period(e);
-          const level = 2 * path + access;
-          if (firstLevel < 0) firstLevel = level;
+          // Every touch that gets this far pays the trip from the previous level and the
+          // lookup here, hit or miss; a busy cache also makes it wait for a port.
+          const level = 2 * (path - paid) + access * queue(blockRho[at]);
+          paid = path;
           latRandom += g * level;
+          latStream += gs * level;
           hitRate[at] += (1 - gNew / g) * (mine || 1);
           hitWeight[at] += mine || 1;
           g = gNew;
+          // A stream fetches one line per line's worth of touches: long lines amortise it.
+          gs = gNew * Math.min(1, MODEL.touchBytes / line);
           lineBehind = line;
         } else if (nb.kind === 'memctl') {
-          const level = 2 * path + mem.latencyNs * 1000 * queue(blockRho[at]) + 2 * period(at);
-          if (firstLevel < 0) firstLevel = level;
+          const level = 2 * (path - paid) + mem.latencyNs * 1000 * queue(blockRho[at]) + 2 * period(at);
+          paid = path;
           latRandom += g * level;
+          latStream += gs * level;
         }
       }
-      const latStream = 0.15 * Math.max(firstLevel, 0);
+      // Prefetching hides most, not all, of a stream's latency.
+      latStream *= 0.15;
       const per = period(e);
       const iw = b.kind === 'compute' ? clamp(b.issueWidth, 1, 8) : 1;
       const mlp = b.kind === 'compute' ? 1 + 0.5 * (iw - 1) : 4;
@@ -993,6 +1051,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     // ---- Traffic -------------------------------------------------------------------
     linkFlow.fill(0);
     blockFlow.fill(0);
+    opsClass.fill(0);
     for (const m of cacheAccess) m.clear();
     const schedTasks = blocks.map(() => 0);
     let opsTotal = 0;
@@ -1014,6 +1073,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
           const a = alloc[r * NC + c] * used;
           const o = a * rate[r * NC + c];
           eOps += o;
+          opsClass[e * NC + c] += o;
           touches += o * workload.memPerOp[OP_CLASSES[c]];
           poolBusy += a;
           const sb = usable * stallBranch[e * NC + c];
@@ -1056,7 +1116,8 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     }
     for (const e of execs) execShare[e] = opsTotal > 0 ? execShare[e] + gamma * (ops[e] / opsTotal - execShare[e]) : execShare[e];
 
-    // Contention.
+    // Contention. The damped load feeds queueing delay next round; the raw overload says
+    // how much of the offered traffic a resource can really carry.
     worstRho = 0;
     worstRhoKey = '';
     const note = (rho: number, key: string) => {
@@ -1066,9 +1127,10 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       }
     };
     L.links.forEach((_, li) => {
-      const rho = linkCap[li] > 0 ? linkFlow[li] / linkCap[li] : linkFlow[li] > 0 ? 10 : 0;
+      const rho = linkCap[li] > 0 ? linkFlow[li] / linkCap[li] : linkFlow[li] > 0 ? 1e6 : 0;
+      linkOver[li] = Math.max(1, rho);
       linkRho[li] += gamma * (Math.min(rho, 3) - linkRho[li]);
-      note(linkRho[li], 'link');
+      note(rho, 'link');
     });
     for (let i = 0; i < n; i++) {
       const b = blocks[i];
@@ -1077,11 +1139,14 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       if (b.kind === 'router') {
         rho = blockFlow[i] / Math.max(1e-9, (units[i] * clock[i]) / MODEL.routerUnitsPerGbps);
         kindKey = 'router';
+      } else if (b.kind === 'cache') {
+        // A cache array has limited read ports.
+        rho = blockFlow[i] / Math.max(1e-9, (units[i] * clock[i]) / MODEL.cacheUnitsPerGbps);
+        kindKey = 'cache';
       } else if (b.kind === 'memctl') {
-        const tiledTraffic = 1;
         const bw = L.channelsOf[i] * mem.gbpsPerChannel;
         const logic = (units[i] * clock[i]) / MODEL.memctlUnitsPerGbps;
-        const rb = (blockFlow[i] * tiledTraffic) / Math.max(1e-9, bw);
+        const rb = blockFlow[i] / Math.max(1e-9, bw);
         const rl = blockFlow[i] / Math.max(1e-9, logic);
         rho = Math.max(rb, rl);
         kindKey = rb >= rl ? 'memory-bandwidth' : 'memctl';
@@ -1092,33 +1157,54 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
         kindKey = 'dispatch';
       } else continue;
       util[i] = clamp(rho, 0, 1);
+      blockOver[i] = Math.max(1, rho);
       blockRho[i] += gamma * (Math.min(rho, 3) - blockRho[i]);
-      note(blockRho[i], kindKey);
+      note(rho, kindKey);
     }
-    feasScale = worstRho > 1 ? 1 / worstRho : 1;
-    throughput = t * feasScale;
+    // Each executor is held to what the most overloaded resource on its routes can carry.
+    const delivered = new Float64Array(NC);
+    for (const e of execs) {
+      let over = blockOver[schedOf[e]];
+      const route = L.memRoute[e]!;
+      for (let k = 0; k < route.links.length; k++) {
+        over = Math.max(over, linkOver[route.links[k]], blockOver[route.nodes[k]]);
+      }
+      feasOf[e] = 1 / over;
+      for (let c = 0; c < NC; c++) delivered[c] += opsClass[e * NC + c] * feasOf[e];
+    }
+    let tFeas = Infinity;
+    for (let c = 0; c < NC; c++) if (mix[c] > 0) tFeas = Math.min(tFeas, delivered[c] / mix[c]);
+    if (!Number.isFinite(tFeas)) tFeas = 0;
+    throughput = Math.min(t, tFeas);
+    feasScale = t > 0 ? throughput / t : 1;
 
-    // Single-lane rate for the serial part of the work: best compute block.
+    // Single-lane rate for the serial part of the work: the best compute block. It needs a
+    // whole lane, uses only unit kinds the block really has, and suffers the same limits
+    // on its route as everything else.
     serialRate = 0;
     for (const e of execs) {
       const b = blocks[e];
       if (b.kind !== 'compute') continue;
       const usable = softMin(clamp(b.issueWidth, 1, 8), clamp(workload.ilp, 1, 8));
+      let wsum = 0;
+      for (const k of EXEC) wsum += Math.max(0, b.units[k] ?? 0);
       let time = 0;
       for (let c = 0; c < NC; c++) {
         if (mix[c] <= 0) continue;
         let best = 0;
-        for (const k of EXEC) if ((b.units[k] ?? 0) > 0) best = Math.max(best, EFF[k][OP_CLASSES[c]]);
+        for (const k of EXEC) if ((b.units[k] ?? 0) >= 0.05 * wsum) best = Math.max(best, EFF[k][OP_CLASSES[c]]);
         const stall = stallBranch[e * NC + c] + stallMem[e * NC + c];
         time += best > 0 ? (mix[c] * (1 + usable * stall)) / (best * usable) : Infinity;
       }
-      if (time > 0 && Number.isFinite(time)) serialRate = Math.max(serialRate, (clock[e] * 1e9) / time);
+      if (time > 0 && Number.isFinite(time)) {
+        const r = ((clock[e] * 1e9) / time) * Math.min(1, lanesOf[e]) * feasOf[e] * memCapFactor;
+        if (r > serialRate) serialRate = r;
+      }
     }
 
     // ---- Power ---------------------------------------------------------------------
     powerMap.fill(0);
     totalPower = 0;
-    const act = feasScale;
     for (let i = 0; i < n; i++) {
       const b = blocks[i];
       const ct = L.clockTech[i];
@@ -1127,16 +1213,16 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       switch (b.kind) {
         case 'compute':
         case 'fixed':
-          activity = 0.08 + 0.55 * util[i] * act;
+          activity = 0.08 + 0.55 * util[i] * feasOf[i];
           break;
         case 'cache':
-          activity = 0.03 + 0.25 * clamp(blockFlow[i] / Math.max(1e-9, capacityKB[i] / 1e3), 0, 1) * act;
+          activity = 0.03 + 0.25 * clamp(util[i], 0, 1) * feasScale;
           leakFactor = L.cacheCell[i]!.leakFactor;
           break;
         case 'router':
         case 'scheduler':
         case 'memctl':
-          activity = 0.1 + 0.5 * util[i] * act;
+          activity = 0.1 + 0.5 * util[i];
           break;
         case 'clock':
           activity = 0.5;
@@ -1183,10 +1269,32 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       const v = bi >= 0 ? Math.max(V[bi], node.vth) : node.vNominal;
       currentMap[c] = powerMap[c] / v;
     }
-    const pd = solvePdn({ w: W, h: H, currentA: currentMap, sources, node, vrmPhases: clamp(pkg.vrmPhases, 2, 24) });
-    voltMap = pd.voltage;
-    peakJ = pd.peakCurrentDensity;
-    pdnLoss = pd.lossW;
+    // Each supply voltage has its own grid: domains at different voltages are isolated.
+    const phases = clamp(pkg.vrmPhases, 2, 24);
+    if (rails.length === 1) {
+      const pd = solvePdn({ w: W, h: H, currentA: currentMap, sources, node, vrmPhases: phases });
+      voltMap = pd.voltage;
+      peakJ = pd.peakCurrentDensity;
+      pdnLoss = pd.lossW;
+    } else {
+      peakJ = 0;
+      pdnLoss = 0;
+      voltMap = new Float32Array(cells);
+      for (let r = 0; r < rails.length; r++) {
+        let any = false;
+        for (let c = 0; c < cells; c++) {
+          railCurrent[c] = cellRail[c] === r ? currentMap[c] : 0;
+          if (railCurrent[c] > 0) any = true;
+        }
+        if (!any) continue;
+        // Phases are shared out by how many power blocks each rail has.
+        const share = Math.max(1, Math.round((phases * rails[r].length) / sources.length));
+        const pd = solvePdn({ w: W, h: H, currentA: railCurrent, sources: rails[r], node, vrmPhases: share });
+        for (let c = 0; c < cells; c++) if (cellRail[c] === r) voltMap[c] = pd.voltage[c];
+        peakJ = Math.max(peakJ, pd.peakCurrentDensity);
+        pdnLoss += pd.lossW;
+      }
+    }
     for (let i = 0; i < n; i++) {
       const b = blocks[i];
       let tSum = 0;
@@ -1202,7 +1310,16 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     }
 
     // ---- Throttling ----------------------------------------------------------------
-    if (iter < MODEL.iterations - 1) {
+    // Stop once throughput, temperature and throttling have all settled.
+    const settled =
+      Math.abs(throughput - prevThroughput) <= 0.003 * Math.max(throughput, 1e-30) &&
+      Math.abs(peakTemp - prevPeak) < 0.3 &&
+      Math.abs(throttleScale - prevThrottle) < 0.002;
+    prevThroughput = throughput;
+    prevPeak = peakTemp;
+    prevThrottle = throttleScale;
+    if (iter >= MODEL.iterations - 1 && settled) break;
+    if (iter < MODEL.maxIterations - 1) {
       let s = 1;
       if (peakTemp > MODEL.tjMax) {
         s = Math.min(s, Math.pow((MODEL.tjMax - cooler.ambientC) / (peakTemp - cooler.ambientC), 0.7));
@@ -1235,7 +1352,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
   const throttle = 1 - throttleScale * residual;
   const p50 = fps > 0 ? 1000 / fps : 0;
   const jitter =
-    workload.burstiness * (1.6 - 1.3 * tailQuality) * (1 + Math.min(worstRho, 1)) + 1.5 * throttle + 0.3 * sw.batch;
+    workload.burstiness * (1.6 - 1.3 * tailQuality) * (1 + Math.min(worstRho, 1)) + 0.8 * throttle + 0.3 * sw.batch;
   const p99 = p50 * (1 + Math.max(0, jitter));
   const lw = clamp(workload.latencyWeight, 0, 1);
   const effFps = fps > 0 ? 1 / ((1 - lw) / fps + (lw * p99) / 1000) : 0;
@@ -1271,9 +1388,10 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
   add('burst-balance', 'Bursty load is not being spread evenly across executors.', 1 - balanceFactor);
   add('allocation', 'Work is landing on hardware that is poor at it.', allocLoss);
   add('memory-capacity', 'The working set does not fit in installed memory.', 1 - memCapFactor);
-  if (worstRho > 1) {
+  if (feasScale < 0.999) {
     const labels: Record<string, string> = {
       link: 'A link is saturated.',
+      cache: 'A cache cannot serve lookups fast enough.',
       router: 'A router is saturated.',
       'memory-bandwidth': 'Memory bandwidth is exhausted.',
       memctl: 'A memory controller is too small for its traffic.',
@@ -1303,7 +1421,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       dynamicW: dyn[i],
       leakageW: leak[i],
       utilisation: util[i],
-      opsPerSec: ops[i] * feasScale * residual,
+      opsPerSec: ops[i] * feasOf[i] * residual,
     };
     if (b.kind === 'compute' || b.kind === 'fixed') r.timeShare = share[i];
     if (b.kind === 'cache') {

@@ -121,7 +121,18 @@ export function analyzeLayout(design: GpuDesign, tech: TechCatalog): Layout {
   const cy: number[] = [];
   const area: number[] = [];
 
+  const whole = (v: number) => Number.isInteger(v);
+  if (!whole(design.dieW) || !whole(design.dieH)) err('bad-geometry', 'The die size must be a whole number of cells.');
+  const pk = design.pkg;
+  const inRange = (v: number, lo: number, hi: number) => Number.isFinite(v) && v >= lo && v <= hi;
+  if (!inRange(pk.guardband, 0, 0.3)) err('bad-package', 'Timing guardband must be between 0 and 30%.');
+  if (!inRange(pk.cacheRedundancy, 0, 0.2)) err('bad-package', 'Cache redundancy must be between 0 and 20%.');
+  if (!inRange(pk.vrmPhases, 2, 24) || !whole(pk.vrmPhases)) err('bad-package', 'The regulator needs 2 to 24 phases.');
+  if (!inRange(pk.memoryGB, 0.001, 4096)) err('bad-package', 'Installed memory is out of range.');
   blocks.forEach((b, i) => {
+    if (!whole(b.x) || !whole(b.y) || !whole(b.w) || !whole(b.h)) {
+      err('bad-geometry', `${b.id} is not aligned to the cell grid.`, b.id);
+    }
     if (index.has(b.id)) err('duplicate-id', `Two blocks share the id "${b.id}".`, b.id);
     index.set(b.id, i);
     cx.push(b.x + b.w / 2);
