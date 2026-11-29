@@ -131,16 +131,13 @@ describe('allowed', () => {
     expect(f).not.toContain('multi:clock');
   });
 
-  it('starterDesign needs only the three non-default software focus options on the starting features', () => {
-    const issues = designIssuesForFeatures(starterDesign(), STARTING_FEATURES);
-    const msgs = issues.map((i) => i.message).join('\n');
-    // starterDesign weights all four software options > 0 but only sw:shader is a starting feature.
-    expect(issues.length, msgs).toBe(3);
-    for (const i of issues) expect(i.code).toBe('needs-research');
-    expect(msgs).toMatch(/batch/);
-    expect(msgs).toMatch(/hints/);
-    expect(msgs).toMatch(/locality/);
-    expect(designIssuesForFeatures(starterDesign(), allFeatures(['sw:batch', 'sw:hints', 'sw:locality']))).toEqual([]);
+  it('starterDesign is buildable with the starting features', () => {
+    expect(designIssuesForFeatures(starterDesign(), STARTING_FEATURES)).toEqual([]);
+    const d = starterDesign();
+    d.software.focus.locality = 1;
+    const issues = designIssuesForFeatures(d, STARTING_FEATURES);
+    expect(issues.length).toBe(1);
+    expect(issues[0].code).toBe('needs-research');
   });
 
   it('designIssuesForFeatures reports each unmet requirement', () => {

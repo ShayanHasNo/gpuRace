@@ -10,7 +10,7 @@ type Kind = 'score' | 'efficiency';
 function playerBest(s: GameState, kind: Kind, bm: string): { value: number; product: string } | null {
   let best: { value: number; product: string } | null = null;
   for (const p of s.products) {
-    if (p.owner !== 'player') continue;
+    if (p.owner !== 'player' || p.status === 'tapeout') continue;
     const sc = p.spec.scores[bm];
     if (sc === undefined) continue;
     const v = kind === 'score' ? sc : p.spec.powerW > 0 ? sc / p.spec.powerW : 0;

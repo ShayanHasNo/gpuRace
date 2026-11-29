@@ -23,6 +23,6 @@ export function starterDesign(): GpuDesign {
       { a: 'sched0', b: 'core1', lanes: 2, medium: 'metal' },
     ],
     pkg: { node: 'n250', memory: 'sdr', memoryGB: 0.064, cooler: 'alu-fan', vrmPhases: 4, guardband: 0.1, cacheRedundancy: 0.05 },
-    software: { focus: { shader: 1, batch: 1, hints: 1, locality: 1 } },
+    software: { focus: { shader: 1, batch: 0, hints: 0, locality: 0 } },
   };
 }

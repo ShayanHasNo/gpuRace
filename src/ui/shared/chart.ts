@@ -228,7 +228,7 @@ export function radarChart(labels: string[], series: RadarSeries[], size = 300):
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = false;
   const n = labels.length;
-  const cx = Math.round(size / 2), cy = Math.round(size / 2), R = Math.round(size / 2 - 40);
+  const cx = Math.round(size / 2), cy = Math.round(size / 2), R = Math.round(size / 2 - 58);
   const pt = (i: number, r: number): [number, number] => {
     const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
     return [Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r)];

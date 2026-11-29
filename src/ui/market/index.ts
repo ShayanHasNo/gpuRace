@@ -136,7 +136,7 @@ export function mountMarketScreen(root: HTMLElement, app: App): () => void {
     const rumour = r.nextLaunchMonth <= s.month ? 'imminent' : formatQuarter(r.nextLaunchMonth);
     return panel(r.name, h('div', { class: 'sc-rival' },
       h('div', { class: 'sc-sub', style: 'font-style:normal' }, `"${r.philosophy}"`),
-      bar(r.reputation / 100, { tone: 'info', label: `Reputation ${Math.round(r.reputation)}` }),
+      bar(r.reputation / 100, { tone: 'info', label: "Reputation" }),
       h('div', { class: 'sc-hdr', style: 'gap:6px' }, chip(`Gen ${r.generation}`, 'info'), chip(`${onSale.length} on sale`, onSale.length ? 'good' : 'neutral')),
       h('div', { class: 'sc-sub' }, `Next launch rumoured: ${rumour}`)));
   }

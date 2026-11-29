@@ -26,6 +26,7 @@ import type {
   CacheBlock,
   ComputeBlock,
   FixedFn,
+  CoolerTech,
   GpuDesign,
   Link,
   ProcessNode,
@@ -117,8 +118,8 @@ function memoryAt(month: number, archetype: Archetype): string {
 
 /** Typical installed memory in GB: doubling every 2 years to 1 GB, then every ~3.5 years. */
 function memoryGBAt(month: number): number {
-  const toOneGB = 24 * Math.log2(1 / 0.032); // ~120 months
-  if (month <= toOneGB) return 0.032 * Math.pow(2, month / 24);
+  const toOneGB = 24 * Math.log2(1 / 0.064); // ~95 months
+  if (month <= toOneGB) return 0.064 * Math.pow(2, month / 24);
   return Math.min(64, Math.pow(2, (month - toOneGB) / 42));
 }
 
@@ -204,23 +205,79 @@ function fixedFns(a: Archetype, month: number): FixedFn[] {
   return fns;
 }
 
+export interface DiePlan {
+  nodeId: string;
+  voltage: number;
+  /** Die edge in cells before seeded variation. */
+  side: number;
+  /** Fraction of each cluster slot filled with logic (the rest is left dark to cool). */
+  fill: number;
+  /** Rough relative throughput the plan buys; used to choose between nodes. */
+  merit: number;
+}
+
 /**
- * Rough board watts per die cell for a die mostly full of logic, used only to size dies.
- * Mirrors the shape of the simulator's power model (dynamic C V^2 f plus leakage that
- * doubles every leakDoublingC) at a typical hot-spot temperature.
+ * Choose node, voltage, die size and logic fill. A competitor uses the newest node it has
+ * access to (its archetype's lag behind the leading edge) unless an older one it also has
+ * would give more throughput inside its power and heat budget; it never goes back more
+ * than two steps. Die edge grows with the era, capped by the cooler budget; on leaky late
+ * nodes cluster slots are only partly filled ("dark silicon") so heat density stays below
+ * what the cooler can pull out of each cell.
  */
-function estimateWattsPerCell(node: ProcessNode, v: number, depth: number, issue: number, ambientC: number): number {
+export function planDie(
+  tech: TechCatalog,
+  month: number,
+  archetype: string,
+  cooler: CoolerTech | undefined,
+  depth: number,
+  issue: number,
+  vJitter = 1,
+): DiePlan {
+  const tr = traitsOf(archetype);
+  const newest = NODE_ORDER.indexOf(nodeAt(month, tr.nodeLag));
+  const ambient = cooler ? cooler.ambientC : 35;
+  const tj = 95;
+  // Lateral spreading lets a cell shed somewhat more than its own conductance to ambient.
+  const coolPerCell = 1.6 * (cooler ? cooler.cellWPerK : 0.004) * Math.max(10, tj - ambient);
+  const budgetW = (cooler ? cooler.maxWatts : 60) * tr.powerBudget;
+  const eraSide = (10 + 18 * Math.min(1, month / 300)) * tr.dieScale;
+  let best: DiePlan | null = null;
+  for (let i = newest; i >= Math.max(0, newest - 2); i--) {
+    const node = tech.nodes[NODE_ORDER[i]];
+    if (!node) continue;
+    // Late leaky nodes run below nominal voltage.
+    const vFactor = tr.voltage * (node.leakWPerUnit > 2e-5 ? 0.9 : 1) * vJitter;
+    const v = Number(clampN(node.vNominal * vFactor, node.vMin, node.vMax).toFixed(3));
+    const est = estimateCell(node, v, depth, issue, tj);
+    // Every block leaks (caches, controllers, even power regions); only empty cells are free.
+    // Cluster slots are ~60% of the die, the rest is always occupied.
+    const fill = clampN((coolPerCell / Math.max(1e-9, est.watts) - 0.4) / 0.6, 0.3, 1);
+    const wattsPerDieCell = est.watts * (0.4 + 0.6 * fill);
+    const side = clampN(Math.min(eraSide, Math.sqrt(budgetW / wattsPerDieCell)), 8, MAX_DIE);
+    // A plan whose heat density the cooler cannot hold runs away thermally: heavy penalty.
+    const overheat = Math.max(1, wattsPerDieCell / coolPerCell);
+    const merit = (side * side * 0.6 * fill * node.density * est.fGHz) / Math.pow(overheat, 6);
+    // Prefer the newest node unless an older one is clearly better.
+    if (!best || merit > best.merit * 1.15) best = { nodeId: node.id, voltage: v, side, fill, merit };
+  }
+  return best ?? { nodeId: NODE_ORDER[0], voltage: 2.5, side: 10, fill: 1, merit: 0 };
+}
+
+/**
+ * Rough watts per cell of busy logic and its clock, used only to size dies. Mirrors the
+ * shape of the simulator's power model (dynamic C V^2 f plus leakage that doubles every
+ * leakDoublingC) at a typical hot-spot temperature.
+ */
+function estimateCell(node: ProcessNode, v: number, depth: number, issue: number, tempC: number): { watts: number; fGHz: number } {
   const vth = node.vth;
   const vv = Math.max(v, vth + 0.03);
   const vf = vv / Math.pow(vv - vth, 1.3) / (node.vNominal / Math.pow(node.vNominal - vth, 1.3));
-  const tempC = ambientC + 45;
   const gate = node.gateDelayPs * vf * (1 + 0.0012 * (tempC - 25));
   const levels = 110 / Math.max(3, depth) + 3 + 2.5 * Math.log2(Math.max(1, issue));
   const fGHz = 1000 / (levels * gate + 30);
-  const dyn = 0.4 * node.switchNjPerUnit * v * v * fGHz * 1.12;
+  const dyn = 0.25 * node.switchNjPerUnit * v * v * fGHz * 1.12;
   const leak = node.leakWPerUnit * Math.pow(v / node.vNominal, 2) * Math.pow(2, (tempC - 25) / node.leakDoublingC);
-  // About 70% of the floorplan is busy logic; caches and empty cells burn less.
-  return 0.7 * node.density * (dyn + leak);
+  return { watts: node.density * (dyn + leak), fGHz };
 }
 
 interface Rect {
@@ -236,24 +293,21 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
   const rng = makeRng(seedFor(seed, 'design', rival.id, month, rival.generation));
   const t = eraT(month);
 
-  const nodeId = nodeAt(month, tr.nodeLag);
-  const node = tech.nodes[nodeId] ?? tech.nodes[NODE_ORDER[0]];
   const memory = memoryAt(month, a);
   const mem = tech.memories[memory];
-
-  // ---- Die and grid plan -------------------------------------------------------------
-  // Die edge grows with the era, but never past what the cooler budget can feed: on
-  // leaky late nodes a die full of logic would melt, so the generator goes dark-silicon.
-  const vol = clampN(node.vNominal * jitter(rng, tr.voltage, 0.03), node.vMin, node.vMax);
-  const voltage = Number(vol.toFixed(3));
   const coolerId = coolerAt(month, tr.coolerOffset);
   const cooler = tech.coolers[coolerId];
   const depthBase = { brute: 6 + 8 * t, frugal: 4 + 4 * t, fixed: 5 + 6 * t, cachey: 5 + 5 * t }[a];
   const issueBase = { brute: 1 + 1.5 * t, frugal: 1 + 0.5 * t, fixed: 1 + t, cachey: 1.6 + 3 * t }[a];
-  const budgetW = (cooler ? cooler.maxWatts : 60) * tr.powerBudget;
-  const perCell = estimateWattsPerCell(node, voltage, depthBase, issueBase, cooler ? cooler.ambientC : 35);
-  const powerSide = Math.sqrt(budgetW / Math.max(1e-6, perCell));
-  const side = Math.min((10 + 18 * Math.min(1, month / 300)) * tr.dieScale, powerSide) + rng.int(-1, 1);
+  const vJitter = jitter(rng, 1, 0.03);
+  const plan = planDie(tech, month, a, cooler, depthBase, issueBase, vJitter);
+  const nodeId = plan.nodeId;
+  const node = tech.nodes[nodeId];
+  const voltage = plan.voltage;
+  const fill = plan.fill;
+
+  // ---- Die and grid plan -------------------------------------------------------------
+  const side = plan.side + rng.int(-1, 1);
   const W = clampN(Math.round(side), 8, MAX_DIE);
   const H = clampN(Math.round(side * jitter(rng, 1, 0.05)), 8, MAX_DIE);
   const bandH = 2;
@@ -276,14 +330,14 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
   const clusterRows = Math.min(halfTop, halfBot) - 1 - l2Rows;
   const fns = fixedFns(a, month);
   const nFixed = Math.min(fns.length, 2 * S);
-  const powerCount = clampN(Math.round(W / 9), 1, 3);
+  const powerCount = clampN(Math.round(W / 12), 1, 2);
   // Choose clusters per half-slice so the block budget holds.
   const perCluster = 1 + (tr.l1 ? 1 : 0);
   let k = clampN(Math.floor(clusterRows / 2), 1, 3);
   const blockCount = (kk: number) => {
     const execs = 2 * S * kk;
     const routers = execs + nFixed > 6 ? S : 0;
-    return 2 * S * (2 + kk * perCluster) + nFixed + routers + 2 + powerCount;
+    return 2 * S * (3 + kk * perCluster) + nFixed + routers + 2 + powerCount;
   };
   while (k > 1 && blockCount(k) > MAX_BLOCKS) k--;
   const useRouters = 2 * S * k + nFixed > 6;
@@ -420,12 +474,25 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
       blocks.push({ id: mcId, kind: 'memctl', x: mx, y: rowY(0, 1), w: mw, h: 1 });
 
       const l2Id = `l2${tag}`;
+      // Local power delivery beside the L2 slice (alternating sides) spreads supply current
+      // across the die so no grid edge carries too much (electromigration).
+      const pw = sw >= 6 ? 2 : 1;
+      const pwLeft = (s + half) % 2 === 0;
+      blocks.push({
+        id: `pw${tag}`,
+        kind: 'power',
+        x: pwLeft ? x0 : x0 + sw - pw,
+        y: rowY(1, l2Rows),
+        w: pw,
+        h: l2Rows,
+        voltage,
+      });
       const l2: CacheBlock = {
         id: l2Id,
         kind: 'cache',
-        x: x0,
+        x: x0 + (pwLeft ? pw : 0),
         y: rowY(1, l2Rows),
-        w: sw,
+        w: sw - pw,
         h: l2Rows,
         assoc: a === 'cachey' ? 8 : a === 'frugal' ? 2 : 4,
         lineBytes: a === 'brute' ? 128 : 64,
@@ -465,7 +532,7 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
         }
         const fn = fixedSlots.get(`${s}:${half}:${c}`);
         if (fn && cws >= 3) {
-          const fw = Math.max(1, Math.round(cws * 0.35));
+          const fw = Math.max(1, Math.round(cws * 0.3 * Math.sqrt(fill)));
           const fid = `ff${tag}${c}`;
           blocks.push({
             id: fid,
@@ -490,12 +557,14 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
           tex: jitter(rng, ub.tex),
           bp: jitter(rng, ub.bp),
         };
+        // Dark silicon: leave part of the slot empty when the node runs too hot to fill it.
+        const cw = fill < 1 ? clampN(Math.round(cws * fill), Math.min(2, cws), cws) : cws;
         blocks.push({
           id,
           kind: 'compute',
-          x: cxs,
+          x: cxs + Math.floor((cws - cw) / 2),
           y: slot.y,
-          w: cws,
+          w: cw,
           h: slot.h,
           pipelineDepth: clampN(Math.round(jitter(rng, depthBase)), 3, 24),
           issueWidth: clampN(Math.round(jitter(rng, issueBase, 0.2)), 1, 8),

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>gpuRace screens demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #172a23; }
+    #bar { height: 44px; display: flex; align-items: flex-end; padding: 0 8px; }
+    #screen { height: calc(100vh - 44px); overflow: auto; max-width: 1500px; margin: 0 auto; }
+    #bar-in { max-width: 1500px; margin: 0 auto; width: 100%; }
+  </style>
+</head>
+<body class="px-body">
+  <div id="bar"><div id="bar-in"></div></div>
+  <div id="screen" class="px-root"></div>
+  <script type="module" src="/src/screens-demo.ts"></script>
+</body>
+</html>
