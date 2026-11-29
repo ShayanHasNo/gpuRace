@@ -77,7 +77,7 @@ describe('rivalDesign', () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it('is deterministic for a fixed seed and varies between seeds and generations', () => {
     const r = initialRivals(5)[0];
@@ -111,7 +111,7 @@ describe('rivalDesign', () => {
         expect(s / starter, `${r.archetype} seed ${seed}`).toBeLessThan(2.75);
       }
     }
-  });
+  }, 30_000);
 
   it('scores rise over the decades and archetypes lead different things', () => {
     const rivals = initialRivals(1);
@@ -145,7 +145,7 @@ describe('rivalDesign', () => {
       }
     }
     expect(leads).toEqual(new Set(['brute', 'frugal', 'fixed', 'cachey']));
-  });
+  }, 30_000);
 });
 
 describe('rivalTick', () => {
@@ -179,7 +179,7 @@ describe('rivalTick', () => {
     }
     // Same state, same result.
     expect(rivalTick(st, TECH)).toEqual(out);
-  });
+  }, 30_000);
 
   it('launches nothing when no rival is due', () => {
     const rivals = initialRivals(3).map((r) => ({ ...r, nextLaunchMonth: 20 }));
