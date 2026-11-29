@@ -70,6 +70,12 @@ export function startApp(root: HTMLElement): void {
     root.replaceChildren();
     const name = h('input', { type: 'text', placeholder: 'Company name', maxLength: 28, value: '' });
     const start = () => {
+      // Bench history belongs to one company; a new one starts with an empty log.
+      try {
+        localStorage.removeItem('silicon-dominion:bench');
+      } catch {
+        /* storage unavailable: nothing to clear */
+      }
       game.actions.newGame(name.value || 'Untitled Silicon');
       showGame();
     };

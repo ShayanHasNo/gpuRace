@@ -1,15 +1,16 @@
 /**
- * First-steps checklist (docked under the top bar) and the "How the simulator thinks" primer.
+ * First-steps checklist (docked in the HUD) and the "How the simulator thinks" primer.
  *
- * The checklist is derived from GameState, so it survives reloads without any extra bookkeeping.
- * Only two things are stored in localStorage under 'gpurace:onboarding': whether the player
- * dismissed it, and (for the one step that leaves no trace in the game state) an acknowledgement
- * tagged with the game seed so a new game starts fresh.
+ * The checklist is derived from GameState and the test-bench run history, so it survives reloads
+ * without extra bookkeeping. The only thing stored under 'gpurace:onboarding' in localStorage is
+ * whether the player dismissed the checklist.
  */
 import type { App, ScreenId } from '../app';
 import type { GameState } from '../../game/types';
 import { starterDesign } from '../../sim/presets';
 import type { Block, Link } from '../../sim/types';
+import { benchHistory, type BenchRecord } from '../bench';
+import { preparedKey } from '../bench/format';
 import { drawBlock, drawDieBackground, drawLink } from '../../render/blocks';
 import { drawText } from '../../render/font';
 import { PAL } from '../../render/palette';
@@ -20,22 +21,16 @@ const STORAGE_KEY = 'gpurace:onboarding';
 
 interface Stored {
   dismissed: boolean;
-  /** Acknowledged step ids for the game with this seed. */
-  ack: { seed: number; steps: string[] };
 }
 
 function readStored(): Stored {
-  const empty: Stored = { dismissed: false, ack: { seed: -1, steps: [] } };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return empty;
+    if (!raw) return { dismissed: false };
     const v = JSON.parse(raw) as Partial<Stored>;
-    return {
-      dismissed: v.dismissed === true,
-      ack: v.ack && typeof v.ack.seed === 'number' && Array.isArray(v.ack.steps) ? { seed: v.ack.seed, steps: v.ack.steps.filter((x) => typeof x === 'string') } : empty.ack,
-    };
+    return { dismissed: v.dismissed === true };
   } catch {
-    return empty;
+    return { dismissed: false };
   }
 }
 
@@ -54,71 +49,97 @@ function writeStored(v: Stored): void {
 interface Step {
   id: string;
   title: string;
-  /** One sentence: what to do, why it matters, where to click. */
+  /** One or two sentences: where to walk, what to use there, what to do and why. */
   why: string;
+  /** The station that opens when the step is clicked (a shortcut; the text describes the walk). */
   screen: ScreenId;
-  done(s: GameState, acked: boolean): boolean;
+  done(s: GameState, bench: BenchRecord[]): boolean;
 }
 
 let starterJson: string | null = null;
 const starter = (): string => (starterJson ??= JSON.stringify(starterDesign()));
 
 const mine = (s: GameState) => s.products.filter((p) => p.owner === 'player');
-const isMine = (s: GameState, holder: string) => holder === 'player' || holder === s.companyName;
+
+/**
+ * Bench runs that belong to this company. The run history lives in the browser, not in the save,
+ * so a run counts when it was made on a design or product this game has (by id) and not in a
+ * month that has not happened yet. A brand-new game can still see old runs on the same ids; the
+ * game keeps no per-run flags to rule that out.
+ */
+function benchRuns(s: GameState, all: BenchRecord[]): BenchRecord[] {
+  const ids = new Set([...s.designs.map((d) => d.id), ...s.products.map((p) => p.id)]);
+  return all.filter((r) => ids.has(r.designId) && r.time <= s.month);
+}
+
+/** Two valid runs of the same workload, size, precision and seed on different hardware. */
+function hasComparison(runs: BenchRecord[]): boolean {
+  const groups = new Map<string, Set<string>>();
+  for (const r of runs) {
+    if (!r.valid) continue;
+    const key = preparedKey(r.workloadId, r.workloadVersion, r.config, r.precision, r.seed);
+    const set = groups.get(key) ?? new Set<string>();
+    set.add(r.designHash);
+    groups.set(key, set);
+  }
+  for (const set of groups.values()) if (set.size >= 2) return true;
+  return false;
+}
 
 /**
  * Proxies (the game keeps no "player did X" flags, so each step reads the nearest durable fact):
- *  1 edit + save  : any saved design differs from the reference design, a second design exists,
- *                   or a product has been taped out (which needs a saved design).
- *  2 read scores  : no state exists for reading, so opening the step (it opens the Lab) is stored
- *                   as an acknowledgement; having taped out also counts, since you cannot tape out blind.
- *  3 tape out     : the player owns any product.
- *  4 research     : something is done, active or queued.
- *  5 silicon back : a product has left the 'tapeout' status, or the calendar has reached its readyMonth.
- *  6 launch       : a product has a launchMonth (kept even if discontinued later).
- *  7 1,000 units  : summed unitsSold over the player's products.
- *  8 world record : any record is held by the player's company.
+ *  1 edit + save     : any saved design differs from the reference design, two designs are saved,
+ *                      or a product exists (taping out needs a saved design).
+ *  2 second design   : two saved designs with different contents, or two products.
+ *  3 first bench run : any bench run on one of this company's designs or products.
+ *  4 comparison      : two valid runs with identical workload, size, precision and seed on
+ *                      different design hashes (the bench history records all of those).
+ *  5 research        : something is done, active or queued.
+ *  6 tape out        : the player owns any product.
+ *  7 launch          : a product has a launchMonth (kept even if discontinued later); getting
+ *                      there means silicon came back first.
+ *  8 1,000 units     : summed unitsSold over the player's products.
  */
 const STEPS: Step[] = [
   {
     id: 'design', screen: 'design', title: 'Edit the reference design and save it',
-    why: 'Open Design, move or resize a block, then press Save: every score is simulated from your floorplan, so edits are how you learn what each block does.',
+    why: 'Walk to the Architecture Lab (north of the corridor, middle room) and press E at the architecture workstation. Move or resize a block, then press Save: every result is computed from your floorplan.',
     done: (s) => s.designs.some((d) => JSON.stringify(d.design) !== starter()) || s.designs.length > 1 || mine(s).length > 0,
   },
   {
-    id: 'read', screen: 'lab', title: 'Read the benchmark scores and top bottleneck',
-    why: 'In Lab, run the seven benchmarks and read the biggest bottleneck: that is the part of the chip holding performance back, so fix it first.',
-    done: (s, acked) => acked || mine(s).length > 0,
+    id: 'second', screen: 'design', title: 'Save a second, different design',
+    why: 'At the architecture workstation change something else (more cache, a matrix block, another scheduler) and press Save as new, so the test bench has two chips to compare.',
+    done: (s) => new Set(s.designs.map((d) => JSON.stringify(d.design))).size >= 2 || mine(s).length >= 2,
   },
   {
-    id: 'tapeout', screen: 'company', title: 'Tape out a design',
-    why: 'In Company, press Tape out beside a saved design and order masks; nothing can be sold until a design has been built.',
-    done: (s) => mine(s).length > 0,
+    id: 'bench', screen: 'lab', title: 'Run a real workload on the test bench',
+    why: 'Walk to the Computational Testing Lab (north of the corridor, east of the Architecture Lab) and press E at the test bench. Pick a workload such as Matrix multiply and press Run: it is really computed and checked, then timed on your chip.',
+    done: (s, bench) => benchRuns(s, bench).length > 0,
+  },
+  {
+    id: 'compare', screen: 'lab', title: 'Run it on both designs and read the comparison',
+    why: 'At the test bench run the same workload, size, precision and seed on each design, then open Compare and read why one is faster; the answer is the bottleneck, not the total.',
+    done: (s, bench) => hasComparison(benchRuns(s, bench)),
   },
   {
     id: 'research', screen: 'research', title: 'Start a research project',
-    why: 'Open Research and start any project; it runs while months pass and unlocks new blocks, process nodes or options, never plain bonuses.',
+    why: 'Walk to the Research Lab (south of the corridor, toward the east end) and press E at the research terminal. Start any project; it runs while months pass and unlocks options, never plain bonuses.',
     done: (s) => s.research.done.length > 0 || s.research.active !== null || s.research.queue.length > 0,
   },
   {
-    id: 'silicon', screen: 'company', title: 'Advance months until silicon is back',
-    why: 'Press Next month, or hold it to fast-forward; it stops by itself when your first chips return from the fab, usually after 3 to 12 months.',
-    done: (s) => mine(s).some((p) => p.status !== 'tapeout' || s.month >= p.readyMonth),
+    id: 'tapeout', screen: 'company', title: 'Tape out at the executive desk',
+    why: 'Walk to the Executive Office (north-west end of the corridor) and press E at the executive desk. Press Tape out beside a saved design and order masks; nothing can be sold until a design has been built.',
+    done: (s) => mine(s).length > 0,
   },
   {
-    id: 'launch', screen: 'company', title: 'Launch the product with a price and build rate',
-    why: 'In Company, press Launch on the product: price it above unit cost and build only what you can afford, because every unit built is paid for before it sells.',
+    id: 'launch', screen: 'company', title: 'Advance months until silicon is back, then launch',
+    why: 'Press Next month in the top bar (hold it to fast-forward) until your chips return, usually 3 to 12 months. Then press E at the executive desk again and Launch: price above unit cost, and build only what you can afford.',
     done: (s) => mine(s).some((p) => p.launchMonth !== null),
   },
   {
     id: 'sell', screen: 'market', title: 'Sell your first 1,000 units',
-    why: 'Keep pressing Next month; the Market screen shows which segments buy your chip and how it compares with rivals on price and speed.',
+    why: 'Keep pressing Next month. The market review at the conference table (Conference Room, south-west of the corridor) shows which segments buy your chip and how it compares with rivals on price and speed.',
     done: (s) => mine(s).reduce((t, p) => t + p.unitsSold, 0) >= 1000,
-  },
-  {
-    id: 'record', screen: 'records', title: 'Hold a world record',
-    why: 'Records lists the best score on each benchmark; build a chip that beats one and launch it to put your name on it.',
-    done: (s) => Object.values(s.records).some((r) => isMine(s, r.holder)),
   },
 ];
 
@@ -140,16 +161,10 @@ export function mountOnboarding(app: App): Onboarding {
   let lastSig = '';
   const el = h('div', { class: 'ob-strip' });
 
-  const acked = (s: GameState) => stored.ack.seed === s.seed && stored.ack.steps.includes('read');
-  const ack = (s: GameState, id: string) => {
-    if (stored.ack.seed !== s.seed) stored = { ...stored, ack: { seed: s.seed, steps: [] } };
-    if (!stored.ack.steps.includes(id)) stored.ack.steps.push(id);
-    writeStored(stored);
-  };
-
   const render = (force = false) => {
     const s = app.store.get();
-    const done = STEPS.map((st) => st.done(s, acked(s)));
+    const bench = benchHistory();
+    const done = STEPS.map((st) => st.done(s, bench));
     const sig = `${done.map((d) => (d ? 1 : 0)).join('')}|${open}|${stored.dismissed}`;
     if (!force && sig === lastSig) return;
     lastSig = sig;
@@ -180,9 +195,8 @@ export function mountOnboarding(app: App): Onboarding {
         h(
           'button',
           {
-            class: `ob-step${done[i] ? ' ob-done' : ''}${i === current ? ' ob-current' : ''}`, type: 'button',
+            class: `ob-step${done[i] ? ' ob-done' : ''}${i === current ? ' ob-current' : ''}`, type: 'button', title: 'Open this station now (the text says how to walk there)',
             onclick: () => {
-              if (st.id === 'read') ack(app.store.get(), 'read');
               open = false;
               app.navigate(st.screen);
               render(true);
@@ -194,7 +208,7 @@ export function mountOnboarding(app: App): Onboarding {
         ),
       );
     });
-    pop.append(h('div', { class: 'ob-foot' }, h('span', null, 'Ticks come from your company, so they stay put after a reload.'), button('How it works', () => openPrimer({ onShowSteps: () => api.reopen() }), { variant: 'ghost' })));
+    pop.append(h('div', { class: 'ob-foot' }, h('span', null, 'Ticks come from your designs, products and test-bench runs, so they stay put after a reload. Clicking a step opens its station now.'), button('How it works', () => openPrimer({ onShowSteps: () => api.reopen() }), { variant: 'ghost' })));
     el.append(pop);
   };
 
@@ -203,6 +217,8 @@ export function mountOnboarding(app: App): Onboarding {
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('keydown', onKey);
   const unsub = app.store.subscribe(() => render());
+  // Test-bench runs do not touch the game store, so look for new ones now and then (render() skips unchanged ticks).
+  const poll = window.setInterval(() => render(), 1000);
 
   const api: Onboarding = {
     el,
@@ -214,6 +230,7 @@ export function mountOnboarding(app: App): Onboarding {
     },
     dispose() {
       unsub();
+      window.clearInterval(poll);
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
       el.remove();
@@ -277,6 +294,12 @@ export function openPrimer(opts: { onShowSteps?: () => void } = {}): { close(): 
   const body = h(
     'div',
     { class: 'pr-body' },
+    h(
+      'div',
+      { class: 'pr-plain' },
+      sec('Getting around', 'WASD or the arrow keys walk; click the floor to walk there. E (or Enter) uses the object in front of you or talks to an employee. Esc steps back out of a station. Next month in the top bar moves the calendar; hold it to fast-forward.'),
+      sec('Real workloads', 'The test bench really computes each workload and checks it against a double-precision reference: that decides whether the answer is correct. The work it did and the memory it touched, in order, become a trace: that decides what the hardware is asked to do. The hardware model of your chip decides how fast it goes. The time your computer took is never used.'),
+    ),
     sec('Blocks and links', 'A chip is blocks on a grid joined by links. The scheduler sends work to compute blocks; their data goes out to memory.', d1),
     sec('Routes define the caches', 'There is no L1 or L2 setting. The caches on the route from a compute block to a memory controller are its hierarchy.', d2),
     sec('Heat and droop feed the clock', 'A hot or voltage-starved block clocks slower, which changes its heat again. Each block follows its nearest clock and power block.', d3),
