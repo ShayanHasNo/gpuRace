@@ -10,7 +10,6 @@ import { evaluateSuite } from './sim/evaluate';
 import { manufacture } from './sim/manufacturing';
 import { mountCompanyScreen } from './ui/company';
 import { mountMarketScreen } from './ui/market';
-import { mountLabScreen } from './ui/lab';
 import { mountRecordsScreen } from './ui/records';
 import { setSegments } from './ui/shared';
 
@@ -135,7 +134,7 @@ const app: App = {
   tech: TECH,
   store: { get: () => state, subscribe: (l) => { listeners.add(l); return () => listeners.delete(l); } },
   evalContext: () => ctxFor(),
-  navigate: (screen, params) => { if (screen === 'company' || screen === 'market' || screen === 'lab' || screen === 'records') select(screen, params); else toast(`Navigate to '${screen}' ${params?.designId ?? ''} (not part of this demo)`, 'info'); },
+  navigate: (screen, params) => { if (screen === 'company' || screen === 'market' || screen === 'records') select(screen, params); else toast(`Navigate to '${screen}' ${params?.designId ?? ''} (not part of this demo)`, 'info'); },
   actions: {
     advanceMonth() {
       state.month++;
@@ -182,13 +181,13 @@ const app: App = {
 // ---- shell --------------------------------------------------------------------------------------
 const host = document.getElementById('screen')!;
 const barEl = document.getElementById('bar-in')!;
-const SCREENS: Array<{ id: ScreenId; label: string }> = [{ id: 'company', label: 'Company' }, { id: 'market', label: 'Market' }, { id: 'lab', label: 'Lab' }, { id: 'records', label: 'Records' }];
+const SCREENS: Array<{ id: ScreenId; label: string }> = [{ id: 'company', label: 'Company' }, { id: 'market', label: 'Market' }, { id: 'records', label: 'Records' }];
 let cleanup: (() => void) | null = null;
 const tb = tabs(SCREENS, (id) => select(id as ScreenId), screenId);
 barEl.appendChild(tb);
 select = (id, params) => {
   cleanup?.(); host.replaceChildren(); host.scrollTop = 0; screenId = id; tb.select(id, true);
-  const mount = { company: mountCompanyScreen, market: mountMarketScreen, lab: mountLabScreen, records: mountRecordsScreen }[id as 'company' | 'market' | 'lab' | 'records'];
+  const mount = { company: mountCompanyScreen, market: mountMarketScreen, records: mountRecordsScreen }[id as 'company' | 'market' | 'records'];
   cleanup = mount(host, app, params as never);
 };
 select('company');
