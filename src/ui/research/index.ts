@@ -19,7 +19,7 @@ const LANES: Array<{ id: ResearchCategory; label: string }> = [
 ];
 const CAT_LABEL = Object.fromEntries(LANES.map((l) => [l.id, l.label])) as Record<string, string>;
 
-const NODE_W = 160, NODE_H = 40, ROW_GAP = 8, LANE_PAD = 10, LABEL_W = 116, RULER_H = 22, PX_PER_MONTH = 6, COL_GAP = 22;
+const NODE_W = 180, NODE_H = 40, ROW_GAP = 8, LANE_PAD = 10, LABEL_W = 116, RULER_H = 22, PX_PER_MONTH = 6, COL_GAP = 22;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STATUS_LABEL: Record<ResearchStatus, string> = {
   done: 'Done', active: 'In progress', queued: 'Queued', available: 'Ready',
@@ -148,7 +148,7 @@ export function mountResearchScreen(root: HTMLElement, app: App): () => void {
         const xb = x2 - 12 - dy; // start of the 45 degree run
         if (dy === 0) d = `M${x1} ${y1}H${x2}`;
         else if (xb >= x1 + 6) d = `M${x1} ${y1}H${xb}L${xb + dy} ${y2}H${x2}`;
-        else { const xm = Math.round((x1 + x2) / 2); d = `M${x1} ${y1}H${xm}V${y2}H${x2}`; }
+        else { const xm = x2 - 10; d = `M${x1} ${y1}H${xm}V${y2}H${x2}`; }
         const trace = svgEl('path', { d, class: 'rs-trace' });
         const padA = svgEl('circle', { cx: x1, cy: y1, r: 3, class: 'rs-pad' });
         const padB = svgEl('circle', { cx: x2, cy: y2, r: 3, class: 'rs-pad' });

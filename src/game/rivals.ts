@@ -28,6 +28,7 @@ import type {
   FixedFn,
   GpuDesign,
   Link,
+  ProcessNode,
   SchedPolicy,
   TechCatalog,
 } from '../sim/types';
@@ -56,13 +57,15 @@ interface ArchetypeTraits {
   l2Rows: number;
   /** Uses a private L1 per cluster. */
   l1: boolean;
+  /** Share of the cooler's capacity the die is sized to burn. */
+  powerBudget: number;
 }
 
 const TRAITS: Record<Archetype, ArchetypeTraits> = {
-  brute: { nodeLag: 0, dieScale: 1.15, voltage: 1.1, guardband: 0.06, coolerOffset: 1, memScale: 2, memEdge: 1, margin: 2.1, l2Rows: 1, l1: false },
-  frugal: { nodeLag: 8, dieScale: 0.75, voltage: 0.8, guardband: 0.12, coolerOffset: -1, memScale: 0.5, memEdge: 0.5, margin: 1.45, l2Rows: 1, l1: false },
-  fixed: { nodeLag: 6, dieScale: 1.0, voltage: 1.0, guardband: 0.1, coolerOffset: 0, memScale: 1, memEdge: 0.8, margin: 1.8, l2Rows: 1, l1: false },
-  cachey: { nodeLag: 3, dieScale: 0.95, voltage: 1.0, guardband: 0.1, coolerOffset: 0, memScale: 1, memEdge: 0.7, margin: 1.9, l2Rows: 2, l1: true },
+  brute: { nodeLag: 0, dieScale: 1.15, voltage: 1.1, guardband: 0.06, coolerOffset: 1, memScale: 2, memEdge: 1, margin: 2.1, l2Rows: 1, l1: false, powerBudget: 0.7 },
+  frugal: { nodeLag: 8, dieScale: 0.75, voltage: 0.8, guardband: 0.12, coolerOffset: -1, memScale: 0.5, memEdge: 0.5, margin: 1.45, l2Rows: 1, l1: false, powerBudget: 0.3 },
+  fixed: { nodeLag: 6, dieScale: 1.0, voltage: 1.0, guardband: 0.1, coolerOffset: 0, memScale: 1, memEdge: 0.8, margin: 1.8, l2Rows: 1, l1: false, powerBudget: 0.5 },
+  cachey: { nodeLag: 3, dieScale: 0.95, voltage: 1.0, guardband: 0.1, coolerOffset: 0, memScale: 1, memEdge: 0.7, margin: 1.9, l2Rows: 2, l1: true, powerBudget: 0.5 },
 };
 
 const ARCHETYPES: Archetype[] = ['brute', 'frugal', 'fixed', 'cachey'];
@@ -201,6 +204,25 @@ function fixedFns(a: Archetype, month: number): FixedFn[] {
   return fns;
 }
 
+/**
+ * Rough board watts per die cell for a die mostly full of logic, used only to size dies.
+ * Mirrors the shape of the simulator's power model (dynamic C V^2 f plus leakage that
+ * doubles every leakDoublingC) at a typical hot-spot temperature.
+ */
+function estimateWattsPerCell(node: ProcessNode, v: number, depth: number, issue: number, ambientC: number): number {
+  const vth = node.vth;
+  const vv = Math.max(v, vth + 0.03);
+  const vf = vv / Math.pow(vv - vth, 1.3) / (node.vNominal / Math.pow(node.vNominal - vth, 1.3));
+  const tempC = ambientC + 45;
+  const gate = node.gateDelayPs * vf * (1 + 0.0012 * (tempC - 25));
+  const levels = 110 / Math.max(3, depth) + 3 + 2.5 * Math.log2(Math.max(1, issue));
+  const fGHz = 1000 / (levels * gate + 30);
+  const dyn = 0.4 * node.switchNjPerUnit * v * v * fGHz * 1.12;
+  const leak = node.leakWPerUnit * Math.pow(v / node.vNominal, 2) * Math.pow(2, (tempC - 25) / node.leakDoublingC);
+  // About 70% of the floorplan is busy logic; caches and empty cells burn less.
+  return 0.7 * node.density * (dyn + leak);
+}
+
 interface Rect {
   x: number;
   y: number;
@@ -220,7 +242,18 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
   const mem = tech.memories[memory];
 
   // ---- Die and grid plan -------------------------------------------------------------
-  const side = (10 + 18 * Math.min(1, month / 300)) * tr.dieScale + rng.int(-1, 1);
+  // Die edge grows with the era, but never past what the cooler budget can feed: on
+  // leaky late nodes a die full of logic would melt, so the generator goes dark-silicon.
+  const vol = clampN(node.vNominal * jitter(rng, tr.voltage, 0.03), node.vMin, node.vMax);
+  const voltage = Number(vol.toFixed(3));
+  const coolerId = coolerAt(month, tr.coolerOffset);
+  const cooler = tech.coolers[coolerId];
+  const depthBase = { brute: 6 + 8 * t, frugal: 4 + 4 * t, fixed: 5 + 6 * t, cachey: 5 + 5 * t }[a];
+  const issueBase = { brute: 1 + 1.5 * t, frugal: 1 + 0.5 * t, fixed: 1 + t, cachey: 1.6 + 3 * t }[a];
+  const budgetW = (cooler ? cooler.maxWatts : 60) * tr.powerBudget;
+  const perCell = estimateWattsPerCell(node, voltage, depthBase, issueBase, cooler ? cooler.ambientC : 35);
+  const powerSide = Math.sqrt(budgetW / Math.max(1e-6, perCell));
+  const side = Math.min((10 + 18 * Math.min(1, month / 300)) * tr.dieScale, powerSide) + rng.int(-1, 1);
   const W = clampN(Math.round(side), 8, MAX_DIE);
   const H = clampN(Math.round(side * jitter(rng, 1, 0.05)), 8, MAX_DIE);
   const bandH = 2;
@@ -300,8 +333,6 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
   blocks.push({ id: 'clk', kind: 'clock', x: clkX, y: bandY, w: 1, h: 1, tech: clockTech, targetGHz: null });
   take(clkX, 1);
 
-  const vol = clampN(node.vNominal * jitter(rng, tr.voltage, 0.03), node.vMin, node.vMax);
-  const voltage = Number(vol.toFixed(3));
   const routerIds: string[] = [];
   if (useRouters) {
     for (let s = 0; s < S; s++) {
@@ -350,8 +381,6 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
         return { alu: 2.5, fp: 3, vec: 1.5 + t, tex: 2.5, bp: 1 + t };
     }
   };
-  const depthBase = { brute: 6 + 8 * t, frugal: 4 + 4 * t, fixed: 5 + 6 * t, cachey: 5 + 5 * t }[a];
-  const issueBase = { brute: 1 + 1.5 * t, frugal: 1 + 0.5 * t, fixed: 1 + t, cachey: 1.6 + 3 * t }[a];
   const lanesBase = 6 + 18 * t;
   const memW = (w: number) => {
     const per = mem.stacked ? 2 : Math.max(1, mem.edgeCellsPerChannel);
@@ -496,7 +525,7 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
       node: nodeId,
       memory,
       memoryGB: Number((memoryGBAt(month) * tr.memScale * jitter(rng, 1, 0.1)).toPrecision(3)),
-      cooler: coolerAt(month, tr.coolerOffset),
+      cooler: coolerId,
       vrmPhases: clampN(Math.round((a === 'brute' ? 6 : 4) + 12 * t * (a === 'frugal' ? 0.5 : 1)), 2, 24),
       guardband: Number(clampN(jitter(rng, tr.guardband, 0.2), 0, 0.3).toFixed(3)),
       cacheRedundancy: Number((0.03 + 0.07 * Math.min(1, t)).toFixed(3)),
