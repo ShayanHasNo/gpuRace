@@ -64,7 +64,9 @@ export function mountCompanyScreen(root: HTMLElement, app: App, params?: { desig
     const uc = p.spec.unitCost;
     const suggested = Math.max(1, Math.round((uc * 1.5) / 5) * 5);
     let price = p.price > 0 ? p.price : suggested;
-    let build = p.monthlyBuild > 0 ? p.monthlyBuild : 10000;
+    // Default to a build the company can pay for: about a fifth of cash per month.
+    const affordable = Math.max(100, Math.floor((Math.max(0, s.cash) * 0.2) / Math.max(1, uc) / 100) * 100);
+    let build = p.monthlyBuild > 0 ? p.monthlyBuild : Math.min(5000, affordable);
     const live = h('div', { class: 'sc-kv' });
     const upd = () => {
       const margin = price > 0 ? (price - uc) / price : 0;
@@ -72,7 +74,8 @@ export function mountCompanyScreen(root: HTMLElement, app: App, params?: { desig
         h('span', null, 'Unit cost'), h('span', null, formatMoney(uc)),
         h('span', null, 'Suggested price'), h('span', { class: 'sc-t-gold' }, formatMoney(suggested)),
         h('span', null, 'Margin'), h('span', { class: margin < 0 ? 'sc-t-bad' : margin < 0.2 ? 'sc-t-warn' : 'sc-t-good' }, formatPct(margin)),
-        h('span', null, 'Monthly production cost'), h('span', null, formatMoney(uc * build)),
+        h('span', null, 'Monthly production cost'), h('span', { class: uc * build > s.cash * 0.5 ? 'sc-t-bad' : '' }, formatMoney(uc * build) + (uc * build > s.cash * 0.5 ? ' - more than half your cash' : '')),
+        h('span', null, 'Unsold units'), h('span', null, 'stay in inventory; you still pay to build them'),
         h('span', null, 'Cash on hand'), h('span', null, formatMoney(s.cash)));
     };
     const segs = currentSegments();

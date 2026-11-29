@@ -22,3 +22,10 @@ html, body { height: 100%; margin: 0; }
   color: var(--c-ink4); background: var(--c-bg0); border: 2px solid var(--c-void); outline: none;
 }
 .title-card input:focus { border-color: var(--c-si3); }
+
+/* Sub-bar: first-steps checklist on the left, month summary chip under the Next month button on the right. */
+.shell-sub {
+  position: relative; z-index: 20; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 30px; padding: 2px 10px; background: var(--c-bg0); border-bottom: 2px solid var(--c-void);
+}
+.shell-chip { flex: none; min-width: 0; }

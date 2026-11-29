@@ -1,0 +1,24 @@
+/* Month summary chip, overlay canvas and game-over summary. Palette variables only. */
+.fb-chip-host { display: flex; justify-content: flex-end; align-items: center; min-width: 0; }
+.fb-chip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 3px 10px 2px; margin: 0 var(--px);
+  font-size: 15px; color: var(--c-ink3); background: var(--c-bg1); white-space: nowrap;
+  box-shadow: var(--bevel-out), var(--bevel-in);
+  visibility: hidden; opacity: 0;
+}
+.fb-chip.fb-show { visibility: visible; opacity: 1; animation: fb-in 140ms steps(3) both; }
+.fb-chip.fb-show.fb-still { animation: none; }
+.fb-chip.fb-out { opacity: 0; transition: opacity 220ms steps(4); }
+.fb-chip b { font-weight: normal; color: var(--c-ink4); }
+.fb-chip .fb-date { font-family: var(--font-head); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-ink2); }
+.fb-chip .fb-good { color: var(--c-good); }
+.fb-chip .fb-bad { color: var(--c-bad); }
+.fb-chip .fb-ff { font-family: var(--font-head); font-size: 10px; letter-spacing: 1px; color: var(--c-au); }
+@keyframes fb-in { from { transform: translateY(-4px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.fb-fx { position: fixed; left: 0; top: 0; z-index: 1050; pointer-events: none; image-rendering: pixelated; }
+
+.fb-over { display: flex; flex-direction: column; gap: 8px; min-width: min(380px, 80vw); }
+.fb-over p { margin: 0; color: var(--c-ink3); font-size: 15px; line-height: 1.3; }
+.fb-over-stats { display: flex; flex-wrap: wrap; gap: 4px 4px; }
+@media (prefers-reduced-motion: reduce) { .fb-chip.fb-show { animation: none; } }

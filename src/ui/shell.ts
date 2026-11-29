@@ -5,9 +5,11 @@ import { TECH } from '../sim/catalog';
 import type { App, ScreenId } from './app';
 import { mountCompanyScreen } from './company';
 import { mountDesignScreen } from './editor';
+import { mountFeedback } from './feedback';
 import { button, h, panel, tabs, toast } from './kit/kit';
 import { mountLabScreen } from './lab';
 import { mountMarketScreen } from './market';
+import { mountOnboarding, openPrimer, type Onboarding } from './onboarding';
 import { mountRecordsScreen } from './records';
 import { mountResearchScreen } from './research';
 import './shell.css';
@@ -33,12 +35,20 @@ export function startApp(root: HTMLElement): void {
   const game = createGame(TECH, saved.ok ? saved.state : undefined);
   let cleanup: (() => void) | null = null;
   let unsubscribe: (() => void) | null = null;
+  /** Onboarding and feedback: everything they own is released here when the game view goes away. */
+  let extras: Array<() => void> = [];
   let current: ScreenId = 'design';
 
-  const showTitle = () => {
+  const teardownGame = () => {
     cleanup?.();
     unsubscribe?.();
     cleanup = unsubscribe = null;
+    for (const fn of extras) fn();
+    extras = [];
+  };
+
+  const showTitle = () => {
+    teardownGame();
     root.replaceChildren();
     const name = h('input', { type: 'text', placeholder: 'Company name', maxLength: 28, value: '' });
     const start = () => {
@@ -73,6 +83,7 @@ export function startApp(root: HTMLElement): void {
   };
 
   const showGame = () => {
+    teardownGame();
     root.replaceChildren();
     const hud = h('div', { class: 'shell-hud' });
     const screen = h('div', { class: 'shell-screen' });
@@ -86,8 +97,13 @@ export function startApp(root: HTMLElement): void {
       { variant: 'primary', title: 'Advance the calendar by one month' },
     );
     const menu = button('Menu', showTitle, { variant: 'ghost', title: 'Back to the title screen (the game autosaves each month)' });
+    const subLeft = h('div', { class: 'shell-sub-left' });
+    const chipHost = h('div', { class: 'shell-chip' });
+    const helpBtn = button('?', () => openPrimer({ onShowSteps: () => onboarding?.reopen() }), { variant: 'ghost', title: 'How the simulator thinks' });
+    let onboarding: Onboarding | null = null;
     root.append(
-      h('div', { class: 'shell-bar' }, h('div', { class: 'shell-logo' }, 'GPU', h('span', null, 'RACE')), nav, hud, next, menu),
+      h('div', { class: 'shell-bar' }, h('div', { class: 'shell-logo' }, 'GPU', h('span', null, 'RACE')), nav, hud, helpBtn, next, menu),
+      h('div', { class: 'shell-sub' }, subLeft, chipHost),
       screen,
     );
 
@@ -139,6 +155,24 @@ export function startApp(root: HTMLElement): void {
     };
     unsubscribe = game.store.subscribe(drawHud);
     drawHud();
+
+    onboarding = mountOnboarding(app);
+    subLeft.append(onboarding.el);
+    extras.push(() => onboarding?.dispose());
+    extras.push(
+      mountFeedback(app, {
+        chipHost,
+        next,
+        recordsTab: (nav.children[SCREENS.findIndex((x) => x.id === 'records')] as HTMLElement | undefined) ?? null,
+        // Space pans the die in the design editor, so hold-Space fast-forward is off there.
+        spaceDisabled: () => current === 'design',
+        onNewGame: () => {
+          game.actions.newGame(game.store.get().companyName);
+          current = 'design';
+          showGame();
+        },
+      }),
+    );
     app.navigate(current);
   };
 

@@ -1,0 +1,54 @@
+/* First steps strip and the simulator primer. Colours come from the palette variables only. */
+.ob-strip { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ob-head {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
+  font-family: var(--font-head); font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--c-ink3); background: transparent; border: 0; border-radius: 0; outline: 0; cursor: pointer;
+  padding: 3px 8px 2px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ob-head:hover { color: var(--c-ink4); background: var(--c-bg1); }
+.ob-head:focus-visible { outline: 2px solid var(--c-au); outline-offset: 1px; }
+.ob-head b { font-weight: normal; color: var(--c-au); }
+.ob-head .ob-next { color: var(--c-ink4); text-transform: none; font-family: var(--font-ui); font-size: 14px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+.ob-caret { display: inline-block; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--c-ink2); }
+.ob-open .ob-caret { border-top: 0; border-bottom: 5px solid var(--c-ink2); }
+.ob-x { font-size: 11px; padding: 2px 6px 1px; }
+
+.ob-pop {
+  position: absolute; left: 0; top: 100%; z-index: 60; width: min(460px, 92vw); max-height: min(78vh, 700px); overflow: auto;
+  background: var(--c-bg1); padding: 6px;
+  box-shadow: 0 calc(var(--px) * -1) 0 0 var(--c-void), 0 var(--px) 0 0 var(--c-void), calc(var(--px) * -1) 0 0 0 var(--c-void), var(--px) 0 0 0 var(--c-void),
+    inset var(--px) var(--px) 0 0 var(--c-bg3), inset calc(var(--px) * -1) calc(var(--px) * -1) 0 0 var(--c-void);
+}
+.ob-pop[hidden] { display: none; }
+.ob-step {
+  display: grid; grid-template-columns: 14px 1fr; gap: 4px 10px; align-items: start; width: 100%; text-align: left;
+  font: inherit; color: var(--c-ink3); background: transparent; border: 0; border-radius: 0; outline: 0; cursor: pointer;
+  padding: 6px 8px; margin: 0;
+}
+.ob-step:hover { background: var(--c-bg2); }
+.ob-step:focus-visible { outline: 2px solid var(--c-au); outline-offset: -2px; }
+.ob-step.ob-current { background: var(--c-bg2); box-shadow: inset 2px 0 0 0 var(--c-au); }
+.ob-step .ob-title { font-size: 16px; color: var(--c-ink4); }
+.ob-step.ob-done .ob-title { color: var(--c-ink3); }
+.ob-step .ob-why { grid-column: 2; font-size: 14px; line-height: 1.3; color: var(--c-ink3); }
+.ob-box { position: relative; width: 12px; height: 12px; margin-top: 3px; background: var(--c-bg0); box-shadow: var(--bevel-out); }
+.ob-done .ob-box { background: var(--c-si3); }
+.ob-done .ob-box::after {
+  content: ''; position: absolute; left: 2px; top: 6px; width: 2px; height: 2px; background: var(--c-ink4);
+  box-shadow: 2px 2px 0 0 var(--c-ink4), 4px 0 0 0 var(--c-ink4), 6px -2px 0 0 var(--c-ink4), 8px -4px 0 0 var(--c-ink4);
+}
+.ob-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 2px; font-size: 13px; color: var(--c-ink3); }
+
+/* simulator primer */
+.px-modal:has(.pr-body) { max-width: min(700px, 96vw); }
+.pr-body { display: flex; flex-direction: column; gap: 10px; width: min(650px, 88vw); }
+.pr-sec > div { min-width: 0; flex: 1; }
+.pr-sec { display: flex; gap: 12px; align-items: center; }
+.pr-sec canvas { flex: none; image-rendering: pixelated; background: var(--c-bg0); box-shadow: var(--bevel-out); margin: var(--px); }
+.pr-sec h4 { margin: 0 0 2px; font-family: var(--font-head); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-au); font-weight: normal; }
+.pr-sec p { margin: 0; font-size: 15px; line-height: 1.3; color: var(--c-ink3); }
+.pr-plain { display: flex; flex-direction: column; gap: 8px; }
+.pr-plain h4 { margin: 0 0 2px; font-family: var(--font-head); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--c-au); font-weight: normal; }
+.pr-plain p { margin: 0; font-size: 15px; line-height: 1.3; color: var(--c-ink3); }
+@media (max-width: 640px) { .pr-sec { flex-direction: column; align-items: flex-start; } }
