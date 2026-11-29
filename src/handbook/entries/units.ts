@@ -36,7 +36,7 @@ const UNIT_TEXT: Record<Exec, { does: string; limits: string; tryThis: string; s
   alu: {
     does: 'The only unit that runs integer and control work at full rate, and the best of the four at ray traversal. It also takes on rasterisation at a useful rate, though the FP unit does a little better.',
     limits: 'Poor at matrix and vector work: every class other than integer, ray traversal and rasterisation runs at a tenth of full rate or less. The shader compiler optimisation also speeds up ALU work.',
-    tryThis: 'Run Radix sort, which is almost all integer work, with the ALU share at its default and then at double: the time should fall. Then run Matrix multiply and see it make no difference.',
+    tryThis: 'Run Radix sort, which is almost all integer work, with the ALU share at its default and then at double: the time should fall. Then run Matrix multiply: the extra ALU area does not help it.',
     see: ['op:alu', 'op:rt', 'unit:bp'],
   },
   fp: {

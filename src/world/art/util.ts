@@ -49,6 +49,17 @@ export function hash2(x: number, y: number, seed = 0): number {
 export function noise(x: number, y: number, seed = 0): number {
   return (hash2(x, y, seed) & 0xffff) / 0xffff;
 }
+/** Value noise, smooth, periodic in x (px lattice cells) and y (py cells). */
+export function vnoise(x: number, y: number, px: number, py: number, seed = 0): number {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const fx = x - xi, fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const m = (a: number, n: number) => ((a % n) + n) % n;
+  const a = noise(m(xi, px), m(yi, py), seed), b = noise(m(xi + 1, px), m(yi, py), seed);
+  const c = noise(m(xi, px), m(yi + 1, py), seed), d = noise(m(xi + 1, px), m(yi + 1, py), seed);
+  const t = a + (b - a) * sx, u = c + (d - c) * sx;
+  return t + (u - t) * sy;
+}
 export function strHash(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);

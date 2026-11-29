@@ -97,7 +97,7 @@ export const PACKAGE: Entry[] = [
       if (!ctx.design) return [];
       const c = TECH.coolers[ctx.design.pkg.cooler];
       if (!c) return [];
-      const out = [`Your design uses the ${c.name}, rated to reject ${c.maxWatts} W with an ambient of ${c.ambientC} C.`];
+      const out = [`Your design uses the ${c.name} cooler, rated to reject ${c.maxWatts} W with an ambient of ${c.ambientC} C.`];
       const r = validReport(ctx);
       if (r) {
         out.push(`On ${ctx.benchmark} it burns ${sig(r.powerW)} W and your hottest spot is ${num(Number(r.peakTempC.toFixed(0)))} C; throttling starts at ${MODEL.tjMax} C.`);

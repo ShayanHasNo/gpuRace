@@ -57,7 +57,7 @@ export const WIRING: Entry[] = [
     summary: 'Every link uses routing tracks in each cell it crosses. Crowded cells slow the wires through them.',
     what: `Each cell of the die can carry only so many link lanes: ${firstNode.routingLanesPerCell} per cell on ${firstNode.name}, ${lastNode.routingLanesPerCell} on ${lastNode.name}. A cell under a block has only half of that, because the block uses the lower metal layers. Congestion is the lanes routed through a cell divided by what it can carry. An optical lane counts as 15% of a metal one.`,
     does: 'A link takes the worst congestion along its route. Up to 70% there is no effect. Beyond that a metal link\'s delay grows with the square of the excess, and the route looks longer to the route finder. The cells a link starts and ends in do not count against it.',
-    costs: 'Slower links on crowded routes, and from 150% onward a designer warning that the link runs through badly congested routing.',
+    costs: 'Slower links on crowded routes, and, above 150%, a designer warning that the link runs through badly congested routing.',
     limits: 'It only affects metal wire delay (optical links ignore it) and only slows signals; it never blocks a link outright. Lowering lanes, moving blocks so links do not stack, or using optical lanes relieves it.',
     tryThis: 'Switch the designer overlay to Congestion, then link several blocks across the same part of the die with wide links and watch the colour change.',
     seeAlso: ['link', 'medium:metal', 'medium:optical', 'concept:routes'],

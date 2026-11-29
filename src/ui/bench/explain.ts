@@ -106,7 +106,7 @@ const SATURATED: Record<string, Explanation> = {
   'memory-bandwidth': {
     noun: 'memory bandwidth', laneTime: false,
     why: (c) => `The DRAM channels cannot deliver data as fast as the executors consume it. ${fmtPct(c.streamFraction)} of this workload's memory touches are streams, which are bandwidth-bound by nature.`,
-    experiment: () => 'Place more memory-controller cells along the die edge (each edge cell pair is a channel), move to faster memory, or add cache so fewer touches reach DRAM.',
+    experiment: () => 'Place more memory-controller cells along the die edge (each channel needs two or three edge cells, depending on the memory type; stacked memory instead scales with controller area), move to faster memory, or add cache so fewer touches reach DRAM.',
   },
   memctl: {
     noun: 'an undersized memory controller', laneTime: false,

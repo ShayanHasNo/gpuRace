@@ -35,7 +35,7 @@ const FIXED_NAME: Record<FixedFn, string> = { tex: 'texture', rt: 'ray-traversal
 export const OP_HEAVY: Record<OpClass, string[]> = {
   alu: ['radixSort', 'histogram', 'memcpy', 'gather', 'scatter', 'pointerChase', 'resize', 'threshold', 'histogramEqualize'],
   fp: ['rasterize', 'raytrace'],
-  vec: ['nbody', 'vecAdd', 'saxpy', 'dot', 'colorConvert', 'convolve', 'alphaBlend', 'prefixSum'],
+  vec: ['nbody', 'vecAdd', 'vecMul', 'saxpy', 'dot', 'reduceSum', 'prefixSum', 'colorConvert', 'convolve', 'alphaBlend', 'threshold', 'histogramEqualize'],
   tex: ['resize'],
   rt: ['raytrace'],
   mat: ['matmul'],

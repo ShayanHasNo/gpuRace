@@ -1001,7 +1001,13 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
       let dpath = 0;
       for (let k = 0; k < sr.links.length; k++) {
         dpath += linkDelay[sr.links[k]];
-        if (k < sr.links.length - 1) dpath += 2 * period(sr.nodes[k]);
+        if (k < sr.links.length - 1) {
+          // A task hand-off crossing a router waits behind data traffic there, unless the
+          // router arbitrates by priority, in which case dispatch messages go first.
+          const rb = blocks[sr.nodes[k]];
+          const wait = rb.kind === 'router' && rb.arbitration !== 'priority' ? queue(blockRho[sr.nodes[k]]) : 1;
+          dpath += period(sr.nodes[k]) * (1 + wait);
+        }
       }
       const sblock = schedOf[e];
       stallDisp[e] = ((2 * dpath + period(sblock) * 2 * queue(blockRho[sblock])) / per) / taskOps;

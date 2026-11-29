@@ -109,11 +109,11 @@ const ARB: Record<Arbitration, { title: string; summary: string; what: string; d
   },
   priority: {
     title: 'Priority arbitration',
-    summary: 'Urgent inputs jump the queue. In this simulator it avoids the FIFO penalty like round robin does, but adds the most logic delay.',
-    what: 'The router serves inputs by priority.',
-    does: 'Like round robin, it removes the head-of-line penalty of FIFO on bursty workloads. The simulator does not model priorities between senders, so no traffic is favoured over any other.',
-    costs: 'The most logic delay of the three arbitrations, which can lower the router\'s clock limit.',
-    limits: 'It gives nothing that round robin does not give, and costs more delay. It is worth choosing only if you have a reason of your own; the simulator does not reward it.',
+    summary: 'Task hand-offs from the scheduler go first through the router instead of queueing behind data. Adds the most logic delay.',
+    what: 'The router serves the scheduler\'s dispatch messages ahead of data traffic.',
+    does: 'When an executor\'s route to its scheduler passes through this router, its task hand-offs do not wait in the router\'s queue, however busy the router is with memory traffic. For data it behaves like round robin: no head-of-line penalty on bursty workloads.',
+    costs: 'The most logic delay of the three arbitrations, which can lower the clock of the domain the router sits in.',
+    limits: 'It only matters when dispatch routes cross a router that is busy with data, and when tasks are small enough for hand-off time to count. On a lightly loaded router, or when executors link straight to their scheduler, it gives nothing over round robin and costs more delay.',
     see: ['arb:roundrobin', 'arb:fifo', 'block:router'],
   },
 };

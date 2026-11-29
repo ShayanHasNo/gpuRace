@@ -65,13 +65,13 @@ export const HOW_IT_WORKS: Chapter = {
       body: [
         { kind: 'text', text: 'A compute cluster is a set of identical lanes. Its area is shared out between kinds of execution unit, and that mix decides what it is good at.' },
         { kind: 'table', head: ['Unit', 'Best at'], rows: [
-          ['Integer (ALU)', 'control, addresses, integer work; also ray traversal and rasterisation in software'],
+          ['Integer (ALU)', 'control, addresses, integer work; the best general unit for ray traversal, and useful for rasterisation'],
           ['Scalar float (FP)', 'shading maths, one value at a time'],
           ['Vector', 'the same maths on many values at once; matrix work when there is no matrix block'],
           ['Texture', 'filtered texture sampling, and little else'],
           ['Branch predictor', 'does no work itself; makes wrong guesses at branches rarer'],
         ] },
-        { kind: 'text', text: 'Every unit can attempt every operation, but badly outside its speciality. The chip splits each unit\'s time between kinds of operation so that the whole mix the workload asks for gets done at the highest possible rate.' },
+        { kind: 'text', text: 'Every unit can attempt every operation, but badly outside its speciality. Each unit\'s time is split between kinds of operation so the whole mix the workload asks for gets done. How close that split comes to the best possible one depends on the scheduler: a simple policy lets each cluster balance the mix on its own, a smarter one sends each kind of work to the hardware that is best at it.' },
         { kind: 'list', items: [
           'Pipeline depth: more stages let the clock run faster, but a wrongly guessed branch throws away more work and the extra latches cost area.',
           'Issue width: a wider lane can start several operations per cycle when the work allows it, and overlap memory waits, but its area grows faster than its width.',
@@ -92,7 +92,7 @@ export const HOW_IT_WORKS: Chapter = {
           'There are no cache "levels" to declare. Whatever caches lie on the route from an executor to memory, in that order, are its hierarchy.',
           'Whether a cache helps depends on the workload. Every workload has a measured miss curve: how often it would miss in a cache of each size. A workload that streams through data once gains almost nothing; one that keeps returning to the same tile gains a lot once the tile fits.',
           'A bigger cache holds more but answers more slowly, leaks more power and lowers yield.',
-          'The memory controller needs cells on the die edge for its pads; more edge cells mean more channels and more bandwidth. Bandwidth is shared by everything on the chip.',
+          'With ordinary board memory, the memory controller needs cells on the die edge for its pads; more edge cells mean more channels and more bandwidth. (Stacked memory, a later technology, connects through the face of the controller instead.) Bandwidth is shared by everything on the chip.',
         ] },
       ],
       inGame: 'On the test bench, the Memory panel shows the workload\'s miss curve with your caches marked on it.',
@@ -119,7 +119,7 @@ export const HOW_IT_WORKS: Chapter = {
       id: 'what-fast-means',
       title: 'What "fast" means',
       body: [
-        { kind: 'text', text: 'Every benchmark result has two throughput numbers. Theoretical peak is what the execution hardware could do at its clock with every stall removed. Achieved is what it really delivers. The gap between them is the interesting part.' },
+        { kind: 'text', text: 'Every benchmark result has two throughput numbers. Theoretical peak is what the execution hardware could do at its full, unthrottled clock with every stall removed. Achieved is what it really delivers. The gap between them is the interesting part.' },
         { kind: 'list', items: [
           'Stalled on memory: lanes waiting for data.',
           'Flushed by branches: work thrown away after a wrong guess.',

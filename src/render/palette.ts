@@ -107,3 +107,32 @@ export const coolColor = (t: number) => stepRamp(COOL_STOPS, t);
 export const congestionColor = (t: number) => stepRamp(CONGESTION_STOPS, t);
 
 export const RAMP_STOPS = { heat: HEAT_STOPS, cool: COOL_STOPS, congestion: CONGESTION_STOPS } as const;
+
+// ---------------------------------------------------------------------------------------
+// NIGHT CITY and WARM INTERIOR (world art only). Added for the rainy loft apartment; the
+// "no neon" rule applies to the interface, not to the skyline or to light spilling in.
+// Nothing above this line was changed.
+// ---------------------------------------------------------------------------------------
+
+/** The night megacity outside: indigo sky, saturated signage, wet reflections. */
+export const NIGHT = {
+  // sky, top to horizon
+  sky0: '#04021a', sky1: '#080423', sky2: '#0e0630', sky3: '#180a40', sky4: '#2a0f55', sky5: '#44166a', sky6: '#6c1d78', sky7: '#a22a80', skyGlow: '#d03c80',
+  // tower bodies by depth (far = hazy, deep = nearly black)
+  towerFar: '#2b1858', towerMid: '#1a0f3e', towerBlock: '#130b30', towerNear: '#0a0620', towerDeep: '#060316',
+  // signage and light
+  pink: '#ff3fa4', pinkHi: '#ff8cc8', cyan: '#22e4ff', cyanHi: '#a8f6ff', blue: '#3a6bff', violet: '#7a3cff',
+  amber: '#ffae2e', amberHi: '#ffd98a', acid: '#a6ff3c', beacon: '#ff2a3a', white: '#fff4e0',
+  // weather and wet surfaces
+  rain: '#b4d0ff', rainFar: '#7a8ed0', deck: '#1b1828', deckHi: '#2a2640', water: '#120f22', waterHi: '#241f44',
+  steel: '#8a93b4', steelDk: '#3a3f5c',
+} as const;
+
+/** The cosy interior: lamp light, honey wood, terracotta, cream, sage. */
+export const WARM = {
+  lamp: '#ffb35a', lampHi: '#ffdca0', ember: '#e8803a',
+  honey: '#b07a42', honeyHi: '#cf9858', honeyDk: '#7a4e28', walnut: '#5a3a22',
+  terracotta: '#b4573a', clay: '#d08a62', cream: '#efdfbd', linen: '#d8c6a0',
+  sage: '#8d9b6c', olive: '#66703f', moss: '#4a5a34',
+  bronze: '#3b2a21', bronzeHi: '#6b4c36', brass: '#c9a255',
+} as const;

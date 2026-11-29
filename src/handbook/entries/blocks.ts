@@ -28,7 +28,7 @@ function timeShareLines(ctx: Parameters<NonNullable<Entry['live']>>[0], kind: 'c
     if (!br || !br.timeShare) continue;
     const t = br.timeShare;
     out.push(
-      `On ${ctx.benchmark}, your ${b.id} runs at ${num(Number(br.clockGHz.toFixed(2)))} GHz (its logic could reach ${num(Number(br.fmaxGHz.toFixed(2)))} GHz). Its lane time splits ${pct(t.execute)} executing, ${pct(t.memory)} stalled on memory, ${pct(t.branch)} flushed by branches, ${pct(t.dispatch)} waiting on the scheduler and ${pct(t.idle)} idle.`,
+      `On ${ctx.benchmark}, your ${b.id} runs at ${num(Number(br.clockGHz.toFixed(2)))} GHz (its logic could reach ${num(Number(br.fmaxGHz.toFixed(2)))} GHz before the guardband). Its lane time splits ${pct(t.execute)} executing, ${pct(t.memory)} stalled on memory, ${pct(t.branch)} flushed by branches, ${pct(t.dispatch)} waiting on the scheduler and ${pct(t.idle)} idle.`,
     );
   }
   return out;
@@ -48,7 +48,7 @@ export const BLOCKS: Entry[] = [
       { name: 'Pipeline depth', range: `${range(3, 24, 'stages')}; you start able to use up to ${startCap('depth')}, research opens the rest`, gain: 'Fewer logic levels per stage, so a higher clock.', cost: 'Every mispredicted branch throws away more cycles, and each stage takes a share of the block\'s area for latches.' },
       { name: 'Issue width', range: `${range(1, 8, 'operations per cycle per lane')}; you start able to use up to ${startCap('issue')}`, gain: 'Each lane starts several operations per cycle when the workload has the ILP, and keeps more memory accesses in flight.', cost: `Lane area grows as width to the power ${MODEL.issueAreaExp}, so fewer lanes fit; the clock gets slightly slower too.` },
       { name: 'Execution area mix', range: '0 to 10 per unit kind, in steps of 0.5; shares are normalised', gain: 'Moves area toward the unit kinds the workload\'s operations run best on (see the unit entries).', cost: 'Area given to one kind is taken from the others. Branch predict share builds no lanes: it only makes branch guesses better.' },
-      { name: 'Vector formats', range: `any of ${list(['fp64', 'fp32', 'fp16', 'bf16', 'int8', 'int4'])}; fp32 is always the floor`, gain: 'Narrow formats pack more elements into each vector lane when the workload uses them.', cost: `Each format beyond the first takes ${pct(MODEL.formatAreaTax)} of vector and matrix throughput in area.` },
+      { name: 'Vector formats', range: `any of ${list(['fp64', 'fp32', 'fp16', 'bf16', 'int8', 'int4'])}; fp32 is always the floor`, gain: 'Narrow formats pack more elements into each vector lane when the workload uses them.', cost: `Each format beyond the first costs ${pct(MODEL.formatAreaTax)} more area per unit of vector and matrix throughput.` },
       SIZE,
     ],
     tryThis: 'Select a core, shift its Execution area mix toward Vector, and run Matrix multiply on the test bench. Then shift it toward Texture and run the Triangle rasteriser. Watch the Time share bars and the clock in the Live panel.',
@@ -68,7 +68,7 @@ export const BLOCKS: Entry[] = [
     params: [
       { name: 'Function', range: 'Texture sampling, Ray traversal, Matrix MAC or Rasteriser; each is unlocked by its own research', gain: 'Picks the one operation class the block runs at full rate.', cost: 'Every other class is lost on this block.' },
       { name: 'Pipeline depth', range: `${range(2, 16, 'stages')}`, gain: 'Fewer logic levels per stage, so a higher clock for this block.', cost: 'More latency for the block; its clock still has to match the rest of its clock domain.' },
-      { name: 'Matrix formats', range: 'Shown for matrix blocks only: any of fp64, fp32, fp16, bf16, int8, int4; fp32 is always the floor', gain: 'Narrow formats pack more elements into the multiply-accumulate array.', cost: `Each format beyond the first takes ${pct(MODEL.formatAreaTax)} of the array's throughput in area.` },
+      { name: 'Matrix formats', range: 'Shown for matrix blocks only: any of fp64, fp32, fp16, bf16, int8, int4; fp32 is always the floor', gain: 'Narrow formats pack more elements into the multiply-accumulate array.', cost: `Each format beyond the first costs ${pct(MODEL.formatAreaTax)} more area per unit of the array's throughput.` },
       SIZE,
     ],
     tryThis: 'Add a Matrix MAC fixed block, link it to the scheduler and the cache, and run Matrix multiply with and without it. Then add fp16 to its Matrix formats and run the same multiply at half precision.',

@@ -142,7 +142,7 @@ export const RESEARCH: ResearchItem[] = [
   it('arb-rr', 'Round-Robin Arb.', 'interconnect', 36, 60, ['router-basic'], ['arb:roundrobin'],
     'Routers share each port fairly between senders. Fair is not smart: urgent traffic waits its turn like everything else.'),
   it('arb-priority', 'Priority Arb.', 'interconnect', 100, 220, ['arb-rr'], ['arb:priority'],
-    'Urgent traffic jumps the queue, protecting frame deadlines. Low-priority senders can starve under heavy load.'),
+    'Task hand-offs from the scheduler jump the queue in a router, so dispatch does not wait behind data when the router is busy. The arbiter is more logic per stage, which can slow the clock domain it sits in.'),
   it('lanes24', 'Links 24 Lanes', 'interconnect', 30, 65, [], ['lanes:24'],
     'Links may carry up to 24 parallel lanes for more bandwidth. More wires means more routing congestion and more power.'),
   it('lanes40', 'Links 40 Lanes', 'interconnect', 100, 260, ['lanes24'], ['lanes:40'],

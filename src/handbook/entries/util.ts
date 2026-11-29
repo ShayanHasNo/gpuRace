@@ -61,7 +61,8 @@ export function rate(n: number): string {
 }
 
 export function kb(n: number): string {
-  return n >= 1024 ? `${sig(n / 1024)} MB` : `${sig(n)} KB`;
+  if (n >= 1024) return `${sig(n / 1024)} MB`;
+  return n >= 10 ? `${Math.round(n)} KB` : `${sig(n)} KB`;
 }
 
 export const list = (items: string[], and = 'and'): string =>
