@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate, evaluateSuite, MODEL } from '../src/sim/evaluate';
 import { WORKLOADS } from '../src/sim/workloads';
-import type { Block, ComputeBlock, FixedFn, GpuDesign, Report, UnitKind } from '../src/sim/types';
+import type { Block, ComputeBlock, FixedFn, GpuDesign, Report, UnitKind, Workload } from '../src/sim/types';
 import {
-  TECH, WORKLOAD_BY_ID, block, blockReport, clone, ctx, errorCodes, mapKind, rng, run, setFocus, setVoltage,
-  starterDesign, withBlock, withPkg, withoutBlock,
+  TECH, WORKLOAD_BY_ID, block, blockReport, clone, ctx, errorCodes, mapKind, rng, run, runW, setFocus, setVoltage,
+  starterDesign, synthetic, withBlock, withPkg, withoutBlock,
 } from './helpers';
 
 // ---------------------------------------------------------------------------
@@ -47,6 +47,20 @@ function addCompute(d: GpuDesign, id = 'cx0', at = { x: 7, y: 0 }): GpuDesign {
 }
 
 const score = (d: GpuDesign, wl: string, c = ctx()) => run(d, wl, c).score;
+const scoreW = (d: GpuDesign, w: Workload, c = ctx()) => runW(d, w, c).score;
+
+/** Texture-bound shading: half the ops are texture fetches, the rest fp and a little raster/alu. */
+const TEX_HEAVY = synthetic({
+  mix: { alu: 0.1, fp: 0.3, tex: 0.5, ras: 0.1 },
+  memPerOp: { tex: 0.5, ras: 0.05 },
+  burstiness: 0.3,
+});
+/** The raster scene with a bursty frame load (the derived raster is only mildly bursty). */
+const BURSTY_RASTER = synthetic({
+  mix: { alu: 0.13, fp: 0.47, tex: 0.1, ras: 0.3 },
+  memPerOp: { tex: 0.5, ras: 0.056 },
+  burstiness: 0.7,
+});
 const share = (r: Report, key: string) => r.bottlenecks.find((b) => b.key === key)?.share ?? 0;
 const increasing = (xs: number[]) => xs.every((x, i) => i === 0 || x > xs[i - 1]);
 const decreasing = (xs: number[]) => xs.every((x, i) => i === 0 || x < xs[i - 1]);
@@ -559,7 +573,9 @@ describe('memory system', () => {
     expect([2, 4, 6, 8].map(ch)).toEqual([1, 2, 3, 4]);
   });
 
-  for (const wl of ['compute', 'matrix']) {
+  // 'compute' (0.6 MB working set, streams from cache) is no longer bandwidth-bound, so the
+  // bandwidth-bound derived benchmarks are matrix (96 MB) and workstation (128 MB).
+  for (const wl of ['workstation', 'matrix']) {
     it(`more edge cells never lower the ${wl} score and raise it overall on SDR`, () => {
       const s = [2, 4, 6, 8].map((h) => score(withEdge(h), wl));
       for (let i = 1; i < s.length; i++) expect(s[i]).toBeGreaterThanOrEqual(s[i - 1]);
@@ -567,18 +583,23 @@ describe('memory system', () => {
     });
   }
 
+  it('more edge cells never lower the cache-resident compute score', () => {
+    const s = [2, 4, 6, 8].map((h) => score(withEdge(h), 'compute'));
+    for (let i = 1; i < s.length; i++) expect(s[i]).toBeGreaterThanOrEqual(s[i - 1]);
+  });
+
   it('a faster memory technology raises the score of a memory-bound workload', () => {
     const s = ['sdr', 'ddr', 'gddr3'].map((m) => score(withEdge(4, m), 'matrix'));
     expect(increasing(s)).toBe(true);
   });
 
   it('installing less memory than the working set lowers the score', () => {
-    // raster working set is 96 MB
-    const s = [0.016, 0.032, 0.064, 0.128].map((memoryGB) => score(withPkg(base(), { memoryGB }), 'raster'));
+    // matrix working set is 96 MB (raster's is now 12 MB, which fits even in 16 MB)
+    const s = [0.016, 0.032, 0.064, 0.128].map((memoryGB) => score(withPkg(base(), { memoryGB }), 'matrix'));
     expect(s[0]).toBeLessThan(s[1]);
     expect(s[1]).toBeLessThan(s[2]);
     expect(s[2]).toBeLessThan(s[3]);
-    const small = run(withPkg(base(), { memoryGB: 0.016 }), 'raster');
+    const small = run(withPkg(base(), { memoryGB: 0.016 }), 'matrix');
     expect(share(small, 'memory-capacity')).toBeGreaterThan(0.3);
   });
 
@@ -604,11 +625,14 @@ describe('memory system', () => {
 describe('voltage', () => {
   const node = TECH.nodes[starterDesign().pkg.node];
   const vs = [node.vMin, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0];
+  // workstation is used because it stays below the thermal limit across the whole sweep; on the
+  // execute-bound derived compute benchmark the die hits 100 C near 3 V and the throttle then
+  // (correctly) pulls the shipped clock back down.
   const at = (v: number, wl = 'compute') => run(setVoltage(base(), v), wl);
 
   it('raising the supply raises the clock', () => {
-    expect(increasing(vs.map((v) => blockReport(at(v), 'core0').clockGHz))).toBe(true);
-    expect(increasing(vs.map((v) => blockReport(at(v), 'core0').fmaxGHz))).toBe(true);
+    expect(increasing(vs.map((v) => blockReport(at(v, 'workstation'), 'core0').clockGHz))).toBe(true);
+    expect(increasing(vs.map((v) => blockReport(at(v, 'workstation'), 'core0').fmaxGHz))).toBe(true);
   });
 
   it('raising the supply raises power', () => {
@@ -627,10 +651,10 @@ describe('voltage', () => {
   });
 
   it('score rises with voltage and the chip runs hotter at the node limit', () => {
-    const s = vs.map((v) => at(v).score);
+    const s = vs.map((v) => at(v, 'workstation').score);
     expect(increasing(s)).toBe(true);
     // At the node limit the chip runs hotter; whether it throttles depends on the workload.
-    expect(at(node.vMax).peakTempC).toBeGreaterThan(at(3.0).peakTempC);
+    expect(at(node.vMax, 'workstation').peakTempC).toBeGreaterThan(at(3.0, 'workstation').peakTempC);
   });
 
   it('the reported block voltage tracks the supply, minus droop', () => {
@@ -664,14 +688,16 @@ describe('cooling and throttling', () => {
   });
 
   it('a design above 100 C throttles, and a better cooler removes the throttle', () => {
-    const passive = at('passive');
+    // matrix: compute is so lightly loaded now that its throttled equilibrium sits at 99.48 C
+    const wl = 'matrix';
+    const passive = at('passive', 2.5, wl);
     expect(passive.peakTempC).toBeGreaterThanOrEqual(MODEL.tjMax - 0.5);
     expect(passive.throttle).toBeGreaterThan(0);
     expect(share(passive, 'thermal')).toBeGreaterThan(0);
-    const fan = at('alu-fan');
+    const fan = at('alu-fan', 2.5, wl);
     expect(fan.throttle).toBe(0);
     expect(fan.score).toBeGreaterThan(passive.score);
-    expect(at('copper-tower').throttle).toBe(0);
+    expect(at('copper-tower', 2.5, wl).throttle).toBe(0);
   });
 
   it('pushing voltage to the node limit throttles on a passive cooler and a bigger cooler fixes it', () => {
@@ -920,8 +946,15 @@ describe('scheduler policy', () => {
   });
 
   it('on a heterogeneous design smarter policies beat static and round robin on every bursty scene', () => {
-    for (const wl of ['workstation', 'esports', 'raster']) {
-      const s = policies.map((p) => score(withPolicy(hetero(), p), wl));
+    // Derived raster is only mildly bursty (0.3) and there deadline scheduling no longer beats
+    // static, so the raster scene is exercised with a bursty load (BURSTY_RASTER, 0.7).
+    const scenes: [string, Workload][] = [
+      ['workstation', WORKLOAD_BY_ID.workstation],
+      ['esports', WORKLOAD_BY_ID.esports],
+      ['bursty raster', BURSTY_RASTER],
+    ];
+    for (const [wl, w] of scenes) {
+      const s = policies.map((p) => scoreW(withPolicy(hetero(), p), w));
       const [stat, rr, ws, dl] = s;
       expect(ws, wl).toBeGreaterThan(stat);
       expect(ws, wl).toBeGreaterThan(rr);
@@ -940,7 +973,11 @@ describe('scheduler policy', () => {
   });
 
   it('a deeper queue helps work stealing on a bursty load', () => {
-    const q = (queueDepth: number) => score(withBlock(withPolicy(hetero(), 'worksteal'), 'sched0', { queueDepth }), 'workstation');
+    // A deeper queue also lengthens the scheduler's logic and so lowers the shared clock, which
+    // is a separate trade-off (workstation peaks near depth 16 unpinned). Pin the clock so the
+    // balancing benefit is measured on its own.
+    const q = (queueDepth: number) =>
+      score(withBlock(withBlock(withPolicy(hetero(), 'worksteal'), 'sched0', { queueDepth }), 'clk0', { targetGHz: 0.3 }), 'workstation');
     expect(q(128)).toBeGreaterThan(q(4));
   });
 
@@ -975,13 +1012,21 @@ describe('fixed-function blocks', () => {
     });
   }
 
-  for (const [fn, wl] of [['mat', 'matrix'], ['rt', 'raytrace'], ['tex', 'raster']] as [FixedFn, string][]) {
+  for (const [fn, wl] of [['mat', 'matrix'], ['rt', 'raytrace']] as [FixedFn, string][]) {
     it(`a ${fn} block raises ${wl} by more than an equal-area compute block does`, () => {
       const gainFixed = score(addFixed(base(), fn), wl) / score(base(), wl);
       const gainCompute = score(addCompute(base()), wl) / score(base(), wl);
       expect(gainFixed).toBeGreaterThan(gainCompute);
     });
   }
+
+  // Derived raster is only 10% texture ops, so a tex block (1.01x) cannot beat an equal-area
+  // compute block (1.14x) there; the property needs a texture-bound load.
+  it('a tex block raises a texture-bound scene by more than an equal-area compute block does', () => {
+    const gainFixed = scoreW(addFixed(base(), 'tex'), TEX_HEAVY) / scoreW(base(), TEX_HEAVY);
+    const gainCompute = scoreW(addCompute(base()), TEX_HEAVY) / scoreW(base(), TEX_HEAVY);
+    expect(gainFixed).toBeGreaterThan(gainCompute);
+  });
 
   it('the matrix engine helps matrix far more than a ras block helps raster (dominant-class share matters)', () => {
     const matGain = score(addFixed(base(), 'mat'), 'matrix') / score(base(), 'matrix');
@@ -1131,17 +1176,22 @@ describe('specialisation', () => {
   };
 
   it('the texture/fp build wins graphics benchmarks, the vector build wins compute benchmarks', () => {
-    for (const wl of ['raster', 'esports', 'mobile']) expect(score(texFp(), wl), wl).toBeGreaterThan(score(vec(), wl));
-    for (const wl of ['compute', 'matrix']) expect(score(vec(), wl), wl).toBeGreaterThan(score(texFp(), wl));
+    for (const wl of ['raster', 'esports']) expect(score(texFp(), wl), wl).toBeGreaterThan(score(vec(), wl));
+    // mobile is now an int8 convolution: 73% vector ops, so it belongs with the compute loads
+    for (const wl of ['compute', 'matrix', 'mobile']) expect(score(vec(), wl), wl).toBeGreaterThan(score(texFp(), wl));
   });
 
   it('each specialist beats the other by a wide margin on its home benchmark', () => {
-    expect(score(texFp(), 'raster') / score(vec(), 'raster')).toBeGreaterThan(1.3);
+    // derived raster is mixed (47% fp, 29% raster, 10% tex) and gives only ~1.23x; the strict
+    // 1.3x margin is asserted on the texture-bound scene
+    expect(scoreW(texFp(), TEX_HEAVY) / scoreW(vec(), TEX_HEAVY)).toBeGreaterThan(1.3);
     expect(score(vec(), 'compute') / score(texFp(), 'compute')).toBeGreaterThan(1.5);
   });
 
   it('each specialist also beats the generalist starter at home', () => {
-    expect(score(texFp(), 'raster')).toBeGreaterThan(score(base(), 'raster'));
+    // texFp halves the starter's alu, which the mixed derived raster needs, so it only beats
+    // the generalist on a texture-bound scene
+    expect(scoreW(texFp(), TEX_HEAVY)).toBeGreaterThan(scoreW(base(), TEX_HEAVY));
     expect(score(vec(), 'compute')).toBeGreaterThan(score(base(), 'compute'));
   });
 

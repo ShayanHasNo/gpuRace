@@ -1,6 +1,7 @@
 import { TECH } from '../src/sim/catalog';
 import { starterDesign } from '../src/sim/presets';
 import { evaluate } from '../src/sim/evaluate';
+import { OP_CLASSES } from '../src/sim/types';
 import { WORKLOAD_BY_ID } from '../src/sim/workloads';
 import type {
   Block,
@@ -10,6 +11,7 @@ import type {
   PackageConfig,
   Report,
   UnitKind,
+  Workload,
 } from '../src/sim/types';
 
 export { TECH, starterDesign, WORKLOAD_BY_ID };
@@ -120,4 +122,40 @@ export function rng(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * A hand-built benchmark that isolates one model property from the derived descriptors'
+ * incidental characteristics. Starts from the derived 'raster' descriptor with the measured
+ * `missCurve` dropped (so `localityAlpha` governs the miss rate) and every other field
+ * overridable. `mix` and `memPerOp` may be given partially; omitted classes are 0, and the mix
+ * is normalised to sum to 1.
+ */
+export function synthetic(
+  over: Partial<Omit<Workload, 'mix' | 'memPerOp'>> & {
+    mix?: Partial<Workload['mix']>;
+    memPerOp?: Partial<Workload['memPerOp']>;
+  } = {},
+): Workload {
+  const { mix: m, memPerOp: mp, ...rest } = over;
+  const zero = () => Object.fromEntries(OP_CLASSES.map((c) => [c, 0])) as Workload['mix'];
+  const mix = { ...zero(), ...(m ?? { alu: 0.25, fp: 0.25, tex: 0.25, ras: 0.25 }) };
+  const total = OP_CLASSES.reduce((s, c) => s + mix[c], 0);
+  for (const c of OP_CLASSES) mix[c] /= total;
+  const out: Workload = {
+    ...clone(WORKLOAD_BY_ID.raster),
+    id: 'synthetic',
+    name: 'Synthetic',
+    localityAlpha: 1,
+    memPerOp: { ...zero(), ...(mp ?? {}) },
+    ...rest,
+    mix,
+  };
+  delete out.missCurve;
+  return out;
+}
+
+/** Evaluates a design against an arbitrary (e.g. synthetic) workload literal. */
+export function runW(design: GpuDesign, workload: Workload, c: EvalContext = ctx()): Report {
+  return evaluate(design, workload, c);
 }
