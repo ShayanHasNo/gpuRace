@@ -31,8 +31,10 @@ const STEP = 1 / 60;
 const TARGET_TILES_ACROSS = 20;
 const MIN_TILES_DOWN = 11;
 /** Camera look-ahead (tiles) toward the window when the player faces north / is near the glass. */
-const LOOK_UP = 2.2;
-const NEAR_GLASS_BIAS = 1.2;
+const LOOK_UP = 1.6;
+const NEAR_GLASS_BIAS = 0.6;
+/** The glass wall's art rises over the whole patio: fade it while the player is out there. */
+const GLASS_FADED = 0.38;
 /** Cool night tint laid over the interior and patio (alpha comes from map.darkness). */
 const NIGHT_TINT = [6, 9, 22] as const;
 /** Margin colour when the view is larger than the map. */
@@ -108,6 +110,9 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
   const rain = bd?.rain ?? 0;
   const lights: readonly Light[] = map.lights ?? [];
   const darkness = Math.max(0, Math.min(1, map.darkness ?? 0));
+  const glassIds = new Set(map.objects.filter((o) => o.kind === 'glassWall' || o.kind === 'glassDoor').map((o) => o.id));
+  let glassAlpha = 1;
+  const glassGoal = () => (glassRow >= 0 && player.y < glassRow + 1 ? GLASS_FADED : 1);
   const flatObjs = map.objects.filter((o) => FLAT_KINDS.has(o.kind));
   const sortedObjs = map.objects.filter((o) => !FLAT_KINDS.has(o.kind));
   const stationObjs = map.objects.filter((o) => o.station);
@@ -132,7 +137,15 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     npcs: npcs.actors.map((a) => `${a.spec.id}:${a.x.toFixed(2)},${a.y.toFixed(2)}:${a.mode}`).join(' '), x: player.x, y: player.y, dir: player.dir, room: roomId, outdoor: roomOutdoor, paused, scale, view: [Math.round(viewW), Math.round(viewH)], path: player.path?.length ?? 0, pending: pending?.kind ?? null, camX: Math.round(camX), camY: Math.round(camY), cssPerPx: scale / dpr,
     target: target ? (target.kind === 'object' ? target.obj.id : `npc:${target.actor.spec.id}`) : null,
   });
-  const ctx = canvas.getContext('2d', { alpha: false })!;
+  // debug: layers to skip, for profiling from automated checks (not part of the WorldHandle contract)
+  const skip = new Set<string>();
+  (canvas as unknown as { worldDebug: { skip: Set<string> } }).worldDebug = { skip };
+  const out = canvas.getContext('2d', { alpha: false })!;
+  // The whole frame is composed at logical resolution (one canvas pixel per art pixel) and blown
+  // up once with nearest-neighbour scaling: identical pixels to drawing at device scale, at a
+  // fraction of the raster cost, and the lighting layers composite 1:1.
+  const sceneCv = document.createElement('canvas');
+  const ctx = sceneCv.getContext('2d', { alpha: false })!;
   let scale = 1; // device pixels per logical pixel
   let viewW = 0, viewH = 0; // logical px
   let dpr = 1;
@@ -159,7 +172,7 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     }
   }
 
-  // Lighting layers, in logical pixels of the view; reused every frame and upscaled smoothly.
+  // Lighting layers, in logical pixels of the view; reused every frame.
   const darkCv = document.createElement('canvas');
   const dc = darkCv.getContext('2d')!;
   const glowCv = document.createElement('canvas');
@@ -179,7 +192,7 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
   }
   function sizeLayers() {
     const w = Math.ceil(viewW) + 2, h = Math.ceil(viewH) + 2;
-    if (darkCv.width !== w || darkCv.height !== h) { darkCv.width = glowCv.width = w; darkCv.height = glowCv.height = h; }
+    if (darkCv.width !== w || darkCv.height !== h) { darkCv.width = glowCv.width = sceneCv.width = w; darkCv.height = glowCv.height = sceneCv.height = h; }
   }
 
   function fit() {
@@ -205,7 +218,7 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
   let lookBias = 0;
   function lookGoal() {
     let b = player.dir === 'up' ? -LOOK_UP : 0;
-    if (glassRow >= 0 && player.y < glassRow + 6) b -= NEAR_GLASS_BIAS;
+    if (glassRow >= 0 && player.y < glassRow + 5) b -= NEAR_GLASS_BIAS;
     return b;
   }
   const camTarget = () => ({ x: player.x * TILE - viewW / 2, y: (player.y - 0.7 + lookBias) * TILE - viewH / 2 });
@@ -214,7 +227,7 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     camX = mapW <= viewW ? (mapW - viewW) / 2 : Math.max(0, Math.min(mapW - viewW, camX));
     camY = mapH <= viewH ? (mapH - viewH) / 2 : Math.max(0, Math.min(mapH - viewH, camY));
   }
-  function snapCamera() { lookBias = lookGoal(); const t = camTarget(); camX = t.x; camY = t.y; clampCamera(); }
+  function snapCamera() { lookBias = lookGoal(); glassAlpha = glassGoal(); const t = camTarget(); camX = t.x; camY = t.y; clampCamera(); }
 
   // ---- state -------------------------------------------------------------------------------
   const input = createInput(canvas);
@@ -368,6 +381,7 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     activity = callbacks.activity();
     // ease the camera toward the player
     lookBias += (lookGoal() - lookBias) * (1 - Math.exp(-dt * 2.5));
+    glassAlpha += (glassGoal() - glassAlpha) * (1 - Math.exp(-dt * 6));
     const t = camTarget();
     const k = 1 - Math.exp(-dt * 8);
     camX += (t.x - camX) * k;
@@ -386,20 +400,20 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.fillStyle = MARGIN;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, sceneCv.width, sceneCv.height);
     const cx = Math.round(camX), cy = Math.round(camY);
     const vw = Math.ceil(viewW), vh = Math.ceil(viewH);
-    ctx.setTransform(scale, 0, 0, scale, -cx * scale, -cy * scale);
+    ctx.setTransform(1, 0, 0, 1, -cx, -cy);
     ctx.imageSmoothingEnabled = false;
 
     // the city: fills the backdrop band, widened to the view so margins above/beside it are sky
     const skyX = Math.min(0, cx), skyX1 = Math.max(mapW, cx + vw);
     const skyY = bd ? Math.min(bd.y * TILE, cy) : 0;
-    if (bd && skyBottom > cy && skyY < cy + vh) drawSkyline(ctx, skyX, skyY, skyX1 - skyX, skyBottom - skyY, cx, tick);
+    if (bd && skyBottom > cy && skyY < cy + vh && !skip.has('sky')) drawSkyline(ctx, skyX, skyY, skyX1 - skyX, skyBottom - skyY, cx, tick);
 
     // static layer (floors + walls), then wet floor and flat objects
-    ctx.drawImage(floorCache, 0, 0);
-    if (rain > 0) for (const r of outdoorRooms) drawPuddles(ctx, r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE, rain, tick);
+    if (!skip.has('floor')) ctx.drawImage(floorCache, 0, 0);
+    if (rain > 0 && !skip.has('rain')) for (const r of outdoorRooms) drawPuddles(ctx, r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE, rain, tick);
     const active = npcs.activeObjectIds();
     const state = (o: WorldObject) => ({
       active: active.has(o.id) || (activity.benchRunning && benchObjs.has(o.id)),
@@ -422,7 +436,10 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     let idx = 0;
     for (const o of sortedObjs) {
       if (!inView(o)) continue;
-      list.push({ key: o.y + o.h, order: 1, idx: idx++, draw: () => drawObject(ctx, o, tick, state(o)) });
+      const draw = glassIds.has(o.id) && glassAlpha < 1
+        ? () => { ctx.globalAlpha = glassAlpha; drawObject(ctx, o, tick, state(o)); ctx.globalAlpha = 1; }
+        : () => drawObject(ctx, o, tick, state(o));
+      list.push({ key: o.y + o.h, order: 1, idx: idx++, draw });
     }
     for (const a of npcs.actors) {
       const working = a.mode === 'work' || (a.mode === 'talk' && a.resume === 'work');
@@ -434,10 +451,10 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     // outdoors: everything whose base is on or north of the glass row's top edge
     if (glassRow >= 0) for (; i < list.length && list[i]!.key <= glassRow; i++) list[i]!.draw();
     // rain over the city and the patio; never over the interior (clipped at the glass row)
-    if (rain > 0 && outdoorBottom > cy) drawRain(ctx, skyX, skyY, skyX1 - skyX, outdoorBottom - skyY, rain, tick);
-    for (; i < list.length; i++) list[i]!.draw();
+    if (rain > 0 && outdoorBottom > cy && !skip.has('rain')) drawRain(ctx, skyX, skyY, skyX1 - skyX, outdoorBottom - skyY, rain, tick);
+    for (; i < list.length; i++) if (!skip.has('objects')) list[i]!.draw();
 
-    renderLighting(cx, cy, active);
+    if (!skip.has('light')) renderLighting(cx, cy, active);
 
     // attention markers
     for (const o of stationObjs) {
@@ -460,7 +477,7 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     }
 
     // screen space: room name
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (roomLabel) {
       const t = roomLabel.t;
       const a = t < 0.35 ? t / 0.35 : t < 2.4 ? 1 : t < 3.2 ? 1 - (t - 2.4) / 0.8 : 0;
@@ -478,10 +495,13 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
       }
     }
     if (paused) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = alpha(PAL.void, 0.4);
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, sceneCv.width, sceneCv.height);
     }
+
+    out.setTransform(1, 0, 0, 1, 0, 0);
+    out.imageSmoothingEnabled = false;
+    out.drawImage(sceneCv, 0, 0, sceneCv.width * scale, sceneCv.height * scale);
   }
 
   /**
@@ -490,8 +510,8 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
    *    each light (and a personal fill around the player, the current target and active
    *    equipment) is cut out of it with a soft alpha mask under 'destination-out';
    *  - glow: drawGlow per light, accumulated with 'lighter', clipped to the same region.
-   * The darkness layer is composited normally, then the glow layer with 'lighter'; both are
-   * upscaled with smoothing so the falloff is soft.
+   * The darkness layer is composited normally, then the glow layer with 'lighter', 1:1 onto
+   * the logical-resolution scene.
    */
   function renderLighting(cx: number, cy: number, active: Set<string>) {
     if (darkness <= 0 && lights.length === 0) return;
@@ -547,15 +567,13 @@ export function mountWorld(root: HTMLElement, map: WorldMap, callbacks: WorldCal
     gc.globalAlpha = 1;
     if (top > 0) gc.clearRect(0, 0, w, top);
 
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.imageSmoothingEnabled = true;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.drawImage(darkCv, 0, 0);
+    if (!skip.has('dark')) ctx.drawImage(darkCv, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(glowCv, 0, 0);
+    if (!skip.has('glow')) ctx.drawImage(glowCv, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.imageSmoothingEnabled = false;
-    ctx.setTransform(scale, 0, 0, scale, -cx * scale, -cy * scale);
+    ctx.setTransform(1, 0, 0, 1, -cx, -cy);
   }
 
   function drawPrompt(label: string, ax: number, anchorY: number) {
