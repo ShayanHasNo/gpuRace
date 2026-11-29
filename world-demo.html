@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Silicon Dominion world demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #12201b; color: #c0cfc2; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+    #world { position: fixed; inset: 0; }
+    #panel { position: fixed; top: 10px; right: 10px; width: 190px; padding: 8px 10px; background: rgba(23,42,35,0.92); border: 1px solid #35493f; border-radius: 4px; }
+    #panel h2 { margin: 0 0 6px; font-size: 11px; letter-spacing: 1px; color: #d4b468; }
+    #panel label { display: flex; gap: 6px; align-items: center; margin: 4px 0; cursor: pointer; }
+    #panel button { display: block; width: 100%; margin: 3px 0; padding: 3px 6px; text-align: left; font: inherit; color: #c0cfc2; background: #1d342b; border: 1px solid #35493f; border-radius: 3px; cursor: pointer; }
+    #panel button:hover { background: #244034; }
+    #visited { margin-top: 6px; color: #6f8a7b; font-size: 11px; word-break: break-word; }
+    #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; }
+    #overlay.open { display: flex; }
+    #overlay .card { padding: 18px 26px; background: #172a23; border: 1px solid #4b6356; border-radius: 4px; color: #c0cfc2; font-size: 14px; }
+    #overlay .card b { color: #d4b468; }
+  </style>
+</head>
+<body>
+  <div id="world"></div>
+  <div id="panel">
+    <h2>WORLD DEMO</h2>
+    <label><input type="checkbox" id="bench" /> benchRunning</label>
+    <label><input type="checkbox" id="attn" /> attention: research, conference</label>
+    <h2 style="margin-top:8px">QUICK TRAVEL</h2>
+    <div id="travel"></div>
+    <div id="visited"></div>
+  </div>
+  <div id="overlay"><div class="card" id="overlay-text"></div></div>
+  <script type="module" src="/src/world-demo.ts"></script>
+</body>
+</html>
