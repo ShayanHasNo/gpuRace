@@ -13,9 +13,9 @@ export type Dir = 'up' | 'down' | 'left' | 'right';
 export type Floor =
   | 'none' // outside the building
   | 'carpet' // offices
-  | 'wood' // executive office, conference room
+  | 'wood' // living areas
   | 'lab' // anti-static lab flooring
-  | 'tile' // corridor
+  | 'tile' // kitchenette
   | 'concrete' // server/utility
   | 'cleanroom' // perforated raised floor
   | 'warmwood' // apartment floorboards, warm under lamp light

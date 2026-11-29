@@ -252,7 +252,7 @@ export const CONCEPTS: Entry[] = [
     does: `At the start you can use: ${STARTING_FEATURES.map((f) => describeFeature(f)).join('; ')}. The designer marks locked choices, and a design that uses something you have not researched cannot be taped out.`,
     costs: 'Researchers cost salary every month, and research points take time.',
     limits: `Every unlock carries a real downside (the research descriptions say which). Starting limits are die ${startCap('die')}, depth ${startCap('depth')}, issue ${startCap('issue')}, ${startCap('assoc')}-way caches, ${startCap('vrm')} phases, ${startCap('lanes')} lanes and ${startCap('blocks')} blocks.`,
-    tryThis: 'Open the research terminal in the Research Lab and read what the first available items unlock and what they cost you.',
+    tryThis: 'Open the research terminal in the research nook and read what the first available items unlock and what they cost you.',
     seeAlso: ['concept:tape-out', 'block:router', 'block:fixed', 'pkg:node', 'concept:driver-maturity'],
   },
   {

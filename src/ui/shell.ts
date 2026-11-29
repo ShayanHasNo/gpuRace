@@ -1,6 +1,6 @@
 /**
  * App shell. The walkable company is the main view and the only navigation: stations in
- * the world open focused, full-screen workstation interfaces and Esc returns to the office.
+ * the world open focused, full-screen workstation interfaces and Esc returns to the apartment.
  * There is no global menu or tab bar.
  */
 import { createGame, monthLabel } from '../game/game';
@@ -16,7 +16,7 @@ import { mountCompanyScreen } from './company';
 import { mountDesignScreen } from './editor';
 import { mountFeedback } from './feedback';
 import { mountHandbookOverlay, mountHandbookScreen, setHandbookOpener } from './handbook';
-import { button, h, modal, panel, toast } from './kit/kit';
+import { button, h, panel, toast } from './kit/kit';
 import { mountMarketScreen } from './market';
 import { mountOnboarding, type Onboarding } from './onboarding';
 import { mountRecordsScreen } from './records';
@@ -47,11 +47,11 @@ const SCREEN_STATION: Record<ScreenId, { station: StationId; view: number }> = {
 };
 
 const STATION_NAMES: Partial<Record<StationId, string>> = {
-  architecture: 'Architecture lab',
-  testing: 'Testing lab',
-  research: 'Research lab',
-  executive: 'Executive office',
-  conference: 'Conference room',
+  architecture: 'Design desk',
+  testing: 'Test bench',
+  research: 'Research nook',
+  executive: "Founder's desk",
+  conference: 'Lounge: market review',
   software: 'Software desk',
   handbook: 'Engineering handbook',
 };
@@ -96,7 +96,7 @@ export function startApp(root: HTMLElement): void {
         h(
           'p',
           null,
-          'January 1998. A rented office, a handful of engineers and one reference design. Walk the floor, design a graphics processor, put it on the test bench and find out what it can really do.',
+          'January 1998. Your company starts in a loft apartment with a city view, a handful of engineers and one reference design. Design a graphics processor, put it on the test bench and find out what it can really do.',
         ),
         name,
         h('div', { class: 'px-row' }, actions),
@@ -146,9 +146,9 @@ export function startApp(root: HTMLElement): void {
         ],
       },
       research: { title: 'Research terminal', views: [{ label: 'Research', mount: (host, a) => mountResearchScreen(host, a) }] },
-      executive: { title: 'Executive desk', views: [{ label: 'Company', mount: (host, a, p) => mountCompanyScreen(host, a, p) }] },
+      executive: { title: "Founder's desk", views: [{ label: 'Company', mount: (host, a, p) => mountCompanyScreen(host, a, p) }] },
       conference: {
-        title: 'Conference room',
+        title: 'Coffee table: market review',
         views: [
           { label: 'Market review', mount: (host, a) => mountMarketScreen(host, a) },
           { label: 'Industry records', mount: (host, a) => mountRecordsScreen(host, a) },
@@ -160,13 +160,7 @@ export function startApp(root: HTMLElement): void {
 
     const enter = (station: StationId, view = 0, params?: { designId?: string }) => {
       const def = stations[station];
-      if (!def) {
-        modal(
-          station === 'fab' ? 'Manufacturing wing' : 'Hardware lab',
-          h('p', null, 'The company does not have this space yet. For now silicon is built by outside foundries, arranged from the executive desk.'),
-        );
-        return;
-      }
+      if (!def) return;
       closeStation?.();
       world?.pause();
       openStation = station;
@@ -184,7 +178,7 @@ export function startApp(root: HTMLElement): void {
       if (def.views.length > 1) {
         def.views.forEach((v, i) => switcher.append(button(v.label, () => show(i), { variant: 'ghost' })));
       }
-      const back = button('Back to the office', () => closeStation?.(), { variant: 'ghost', title: 'Esc' });
+      const back = button('Back to the apartment', () => closeStation?.(), { variant: 'ghost', title: 'Esc' });
       stationLayer.replaceChildren(
         h('div', { class: 'station-bar' }, h('div', { class: 'station-title' }, def.title), switcher, h('div', { class: 'station-spacer' }), back),
         body,
@@ -241,7 +235,7 @@ export function startApp(root: HTMLElement): void {
     };
 
     // "?" links anywhere open the handbook. From inside a station it comes up as an overlay
-    // and closing it returns to what the player was doing; from the office it is the station.
+    // and closing it returns to what the player was doing; from the apartment it is the station.
     const handbookLayer = h('div', { class: 'handbook-layer', hidden: true });
     stationLayer.after(handbookLayer);
     let closeHandbook: (() => void) | null = null;

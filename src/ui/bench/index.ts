@@ -1,5 +1,5 @@
 /**
- * Computational Testing Laboratory.
+ * Computational test bench.
  *
  * The player picks a design, a real workload and its inputs; the workload is really computed and
  * verified (prepare), then the hardware model says how the design would execute it (simulate).
@@ -38,9 +38,9 @@ export { benchHistory, type BenchRecord } from './history';
 export { compareSummary } from './summary';
 
 export interface BenchHooks {
-  /** Called with true when a benchmark starts and false when it ends (to animate lab equipment). */
+  /** Called with true when a benchmark starts and false when it ends (to animate the bench equipment). */
   onRunning?(running: boolean): void;
-  /** Called by the "Back to the lab" button. */
+  /** Called by the "Back to the apartment" button. */
   onClose?(): void;
 }
 
@@ -266,11 +266,11 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
   // ---- DOM skeleton ----------------------------------------------------------------------------
   const setupCol = h('div', { class: 'bl-setup' });
   const mainCol = h('div', { class: 'bl-main' });
-  const backBtn = button('Back to the lab', () => hooks.onClose?.(), { variant: 'ghost', title: 'Esc' });
+  const backBtn = button('Back to the apartment', () => hooks.onClose?.(), { variant: 'ghost', title: 'Esc' });
   root.replaceChildren(
     h('div', { class: 'bl-root' },
       h('div', { class: 'bl-top' },
-        h('div', { class: 'sc-title' }, 'Computational Testing Laboratory'),
+        h('div', { class: 'sc-title' }, 'Computational test bench'),
         h('div', { class: 'bl-top-sub' }, 'Real computations, verified against a double-precision reference, then executed on your design by the hardware model.'),
         h('div', { class: 'bl-grow' }), backBtn),
       h('div', { class: 'bl-body' }, setupCol, mainCol)));

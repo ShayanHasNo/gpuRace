@@ -1,4 +1,4 @@
-/* Computational Testing Laboratory. Palette variables only. */
+/* Computational test bench. Palette variables only. */
 .bl-host { height: 100%; min-height: 0; overflow: hidden; }
 .bl-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .bl-top { display: flex; align-items: center; gap: 4px 12px; padding: 4px 8px 2px; min-width: 0; }

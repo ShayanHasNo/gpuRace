@@ -1,6 +1,6 @@
 # Silicon Dominion
 
-Silicon Dominion is a browser game about running a graphics-chip startup. You begin in January 1998 with a rented office, a small team, $1.5M and one reference design. You walk around the office, lay out chips on a floorplan, run real computations on them at a test bench, compare designs, revise, tape out, and sell against AI rivals. If cash falls below -$1M the company closes.
+Silicon Dominion is a browser game about running a graphics-chip startup. You begin in January 1998 in a city-view loft apartment, with a small team, $1.5M and one reference design. You walk around the apartment, lay out chips on a floorplan, run real computations on them at a test bench, compare designs, revise, tape out, and sell against AI rivals. If cash falls below -$1M the company closes.
 
 There are no hidden performance stats. A chip's speed comes from how its blocks, links, caches, clocks, power delivery and cooling interact on the die, and the same simulator that grades your design grades every rival's. Research never makes a chip faster by itself; it only unlocks options, each with a downside. Benchmarks are not hand-tuned numbers: they are real programs (matrix multiply, image filters, a rasteriser, a BVH ray tracer, n-body, radix sort and more) that are actually executed, verified against a reference, traced, and then timed on the hardware model of your design.
 
@@ -36,24 +36,25 @@ npx tsx tools/derive-workloads.ts  # regenerate src/sim/workloads.generated.ts f
 
 Fast-forward stops by itself when silicon returns, when research finishes with an empty queue, when cash goes negative, or when the game ends. The game autosaves each month.
 
-### The office
+### The apartment
 
-One building around a central corridor. Walking up to an object and pressing E opens it as a focused, full-screen station.
+The company starts in a compact loft apartment with a city view. At night a glass wall with a sliding door leads out to a rainy patio, with a neon city beyond. Walking up to an object and pressing E opens it as a focused, full-screen station.
 
-| Room | Object | What it does |
+| Place | Object | What it does |
 | --- | --- | --- |
-| Architecture Lab (north, middle) | Architecture workstation | The design editor: place and link blocks, set the package and software focus, see live scores, bottlenecks and heat, voltage and routing overlays. Save, or Save as new to keep several designs. |
-| Computational Testing Lab (north, east) | Test bench | Run any workload from the library on any saved design or product; read the result, compare two runs, sweep one parameter, reopen past runs. |
-| Executive Office (north-west) | Executive desk | Company: finance, staff, tape-out, launch, price and build rate, news. |
-| Research Lab (south, east) | Research terminal | The research tree. Researchers produce points; projects unlock options. |
-| Conference Room (south-west) | Conference table | Market review (segments, shares, rivals) and Industry records (best score and score per watt on each market benchmark). |
-| Software Corner (south, middle) | Software workstation | The driver team, the software budget and per-architecture driver maturity. |
+| Test bench (north-west, by the window) | Test bench | Run any workload from the library on any saved design or product; read the result, compare two runs, sweep one parameter, reopen past runs. |
+| Lounge (centre) | Coffee table: market review | Market review (segments, shares, rivals) and Industry records (best score and score per watt on each market benchmark). |
+| Founder's desk (north-east) | Founder's desk | Company: finance, staff, tape-out, launch, price and build rate, news. |
+| Design desk (south-west) | Architecture workstation | The design editor: place and link blocks, set the package and software focus, see live scores, bottlenecks and heat, voltage and routing overlays. Save, or Save as new to keep several designs. |
+| Design desk | Engineering handbook | The in-game handbook (see below). |
+| Research nook (south, centre) | Research terminal | The research tree. Researchers produce points; projects unlock options. |
+| Software desk (south-east) | Software workstation | The driver team, the software budget and per-architecture driver maturity. |
 
-The Break Nook, Supply Room and Server Closet are furnished but have no station. Two doors off the corridor, a hardware lab and a manufacturing wing, are shown as leasable space and open only a notice: silicon is built by outside foundries, arranged from the executive desk. Four employees walk the floor and talk when you press E; what they say is built from your current designs and the simulator's own numbers.
+The kitchenette and server closet are furnished but have no station. Four employees move around the apartment and talk when you press E; what they say is built from your current designs and the simulator's own numbers.
 
 ### Learning the game
 
-The in-game Engineering handbook explains the machine you are designing. Open it at the reference stand in the Architecture Lab (walk up and press E) or with the ? in the top bar. It has three parts:
+The in-game Engineering handbook explains the machine you are designing. Open it at the Engineering handbook by the design desk (walk up and press E) or with the ? in the top bar. It has three parts:
 
 - **How a GPU works**: a short guided read from workloads to blocks, memory, heat and clocks.
 - **Build your first GPU**: a sequence of stages, each of which you can open in the designer.
@@ -67,7 +68,7 @@ The small ? links in the designer, the test bench and the research terminal jump
 2. **Bench.** At the test bench, pick a design, a workload, its size and precision, and press Run. The workload is really computed and checked, then timed on your chip's model. The result shows where time went (execution, branches, memory, dispatch, thermal limits) and what the hardware did.
 3. **Compare.** Run the same workload, size, precision and seed on two designs and open Compare: it explains in plain sentences why one is faster. Sweeps vary one parameter (problem size, tile size) across a range and plot both designs, which is how you find a design that is good at one problem size and poor at another.
 4. **Revise.** Fix the largest bottleneck, then bench again.
-5. **Tape out.** At the executive desk press Tape out beside a saved design and pay for masks. Silicon returns after 3 to 12 months (more engineers shorten the wait).
+5. **Tape out.** At the founder's desk press Tape out beside a saved design and pay for masks. Silicon returns after 3 to 12 months (more engineers shorten the wait).
 6. **Launch and sell.** When silicon is back, press Launch and choose a price and a monthly build rate. Every unit built is paid for up front; unsold units sit in inventory. Each month the market splits demand between all products on sale.
 7. **Research and staff** in parallel: research unlocks blocks, process nodes, memory, cooling and other options; hiring costs salary every month.
 
@@ -193,7 +194,7 @@ src/workloads/          real workloads (library/), Probe and recorder, precision
                         profile (miss curve and descriptor), prepare/simulate pipeline
 src/game/               company state and the monthly tick, market, rivals, research tree,
                         design-to-product spec, save/load
-src/world/              the walkable office: map, collision, pathfinding, interaction, NPCs,
+src/world/              the walkable apartment: map, collision, pathfinding, interaction, NPCs,
                         dialogue, tile art, engine
 src/render/             procedural pixel art: palette, fonts, sprites, block and link drawing,
                         overlays, effects
@@ -203,14 +204,14 @@ src/ui/kit/             DOM pixel-UI widgets and base styles
 src/ui/editor/          architecture workstation: floorplan editor, inspector, live evaluation
 src/ui/bench/           test bench: runs, comparison, sweeps, run history, explanations
 src/ui/research/        research terminal
-src/ui/company/         executive desk: finance, staff, tape-out, launch, news
-src/ui/market/          market review (conference room)
-src/ui/records/         industry records (conference room)
+src/ui/company/         founder's desk: finance, staff, tape-out, launch, news
+src/ui/market/          market review (lounge coffee table)
+src/ui/records/         industry records (lounge coffee table)
 src/ui/software/        software desk: drivers
 src/ui/shared/          formatting, charts and helpers shared by the management screens
 src/ui/onboarding/      first-steps checklist and the simulator primer
 src/handbook/           Engineering handbook content: chapters, build-your-first-GPU stages, reference entries
-src/ui/handbook/        handbook screen (reference stand, ? button) and openHandbook()
+src/ui/handbook/        handbook screen (handbook stand, ? button) and openHandbook()
 src/ui/feedback/        month summary, toasts, event moments, hold-to-fast-forward
 tests/                  vitest suites
 tools/balance.ts        balance report (design search across benchmarks)
@@ -234,8 +235,7 @@ tools/derive-workloads.ts  derives the seven market benchmarks from the real wor
 - Packaging and chiplets
 - Individual employees (staff are three counts: engineers, researchers, driver developers; the four people on the floor talk but are not hired or managed)
 - Patents and acquisitions
-- World expansion (the hardware lab and manufacturing wing are leasable doors that open only a notice)
-- Hardware lab and fab interiors
+- World expansion (the apartment is the only space)
 - Audio
 - Multiplayer and online leaderboards
 - Desktop packaging and final art polish

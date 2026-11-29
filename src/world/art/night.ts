@@ -252,18 +252,16 @@ function addPanel(c: Ctx, L: Layer, r: RNG, x: number, y: number, w: number, h: 
 }
 
 // ---- glyph signage --------------------------------------------------------------------
-const SEGS: [number, number, number, number][] = [ // x,y,w,h in a 5x7 cell
-  [0, 0, 5, 1], [0, 3, 5, 1], [0, 6, 5, 1], [0, 0, 1, 4], [4, 0, 1, 4], [0, 3, 1, 4], [4, 3, 1, 4],
-];
+// Glyphs are stacks of offset bars and dots, deliberately NOT seven-segment shapes, so a
+// sign can never happen to spell a letter, digit or word in any real script.
 function glyph(c: Ctx, x: number, y: number, col: string, r: RNG) {
-  let n = 0;
   const hi = mix(col, '#ffffff', 0.5);
-  for (let i = 0; i < SEGS.length; i++) {
-    if (r() < 0.5) { const s = SEGS[i]!; Rr(c, x + s[0], y + s[1], s[2], s[3], col); n++; }
+  for (let row = 0; row < 7; row += 2) {
+    const len = 1 + Math.floor(r() * 4);
+    const off = Math.floor(r() * (6 - len));
+    if (r() < 0.82) Rr(c, x + off, y + row, len, 1, col);
+    if (r() < 0.3) Rr(c, x + Math.floor(r() * 5), y + row + (row < 6 ? 1 : 0), 1, 1, hi);
   }
-  if (n < 3) { Rr(c, x, y + 3, 5, 1, col); Rr(c, x + 2, y, 1, 7, col); }
-  if (r() < 0.35) { Rr(c, x + 1, y + 1, 1, 1, hi); Rr(c, x + 2, y + 2, 1, 1, hi); Rr(c, x + 3, y + 1, 1, 1, hi); }
-  Rr(c, x + 2, y + 3, 1, 1, hi);
 }
 function verticalSign(c: Ctx, L: Layer, r: RNG, x: number, y: number, cells: number, col: string) {
   const w = 7, h = cells * 9 + 2;

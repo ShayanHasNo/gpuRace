@@ -19,7 +19,7 @@ export const HOW_IT_WORKS: Chapter = {
         ] },
         { kind: 'note', text: 'Being fast at one workload does not make a chip fast at another. A matrix multiply and a ray tracer ask for different operations and treat memory in opposite ways.' },
       ],
-      inGame: 'Walk to the Testing Lab and open the test bench to see the workload library.',
+      inGame: 'Walk to the test bench by the window and open it to see the workload library.',
       seeAlso: ['concept:workload', 'op:vec', 'op:mat'],
     },
     {

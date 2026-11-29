@@ -462,7 +462,7 @@ export const apartment: Record<string, ObjSpec> = {
   beanbag: {
     rise: () => 3, variants: 3,
     draw(c, W, H, _f, v) {
-      const body = [WARM.terracotta, '#c79a3a', WARM.sage][v]!;
+      const body = [mix(WARM.terracotta, WARM.clay, 0.6), '#f0b840', mix(WARM.sage, WARM.lampHi, 0.4)][v]!;
       groundShadow(c, 1, H - 1, 14);
       // slumped sack: wide at the bottom, dented seat on top
       const rows = [[5, 9], [3, 12], [2, 13], [1, 14], [1, 14], [1, 14], [2, 13], [3, 12]];

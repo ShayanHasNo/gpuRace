@@ -78,7 +78,7 @@ export const FIRST_GPU: Chapter = {
         ] },
         { kind: 'text', text: 'Research never makes a chip faster by itself. It unlocks new blocks, materials and options, each with its own costs. The Reference section explains every one of them.' },
       ],
-      inGame: 'The research terminal is in the Research Lab, south of the corridor.',
+      inGame: 'The research terminal is in the research nook, in the south of the apartment.',
       seeAlso: ['unit:vec', 'unit:tex', 'pkg:guardband', 'concept:thermal-throttling', 'concept:research'],
     },
   ],

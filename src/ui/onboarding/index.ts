@@ -121,13 +121,13 @@ function handbookOpened(): boolean {
 const STEPS: Step[] = [
   {
     id: 'handbook', title: "Read 'How a GPU works' in the Engineering handbook",
-    why: "Walk to the reference stand in the Architecture Lab (north of the corridor, middle room) and press E, or press the ? in the corner. The first chapter explains what a GPU is before you start designing one.",
+    why: "Walk to the Engineering handbook by the design desk and press E, or press the ? in the corner. The first chapter explains what a GPU is before you start designing one.",
     open: () => { openHandbook('chapter:how-it-works'); },
     done: () => handbookOpened(),
   },
   {
     id: 'design', screen: 'design', title: 'Edit the reference design and save it',
-    why: 'Walk to the Architecture Lab (north of the corridor, middle room) and press E at the architecture workstation. Move or resize a block, then press Save: every result is computed from your floorplan.',
+    why: 'Walk to the design desk in the south-west corner and press E at the architecture workstation. Move or resize a block, then press Save: every result is computed from your floorplan.',
     done: (s) => s.designs.some((d) => JSON.stringify(d.design) !== starter()) || s.designs.length > 1 || mine(s).length > 0,
   },
   {
@@ -137,7 +137,7 @@ const STEPS: Step[] = [
   },
   {
     id: 'bench', screen: 'lab', title: 'Run a real workload on the test bench',
-    why: 'Walk to the Computational Testing Lab (north of the corridor, east of the Architecture Lab) and press E at the test bench. Pick a workload such as Matrix multiply and press Run: it is really computed and checked, then timed on your chip.',
+    why: 'Walk to the test bench by the window and press E. Pick a workload such as Matrix multiply and press Run: it is really computed and checked, then timed on your chip.',
     done: (s, bench) => benchRuns(s, bench).length > 0,
   },
   {
@@ -147,22 +147,22 @@ const STEPS: Step[] = [
   },
   {
     id: 'research', screen: 'research', title: 'Start a research project',
-    why: 'Walk to the Research Lab (south of the corridor, toward the east end) and press E at the research terminal. Start any project; it runs while months pass and unlocks options, never plain bonuses.',
+    why: 'Walk to the research nook in the south and press E at the research terminal. Start any project; it runs while months pass and unlocks options, never plain bonuses.',
     done: (s) => s.research.done.length > 0 || s.research.active !== null || s.research.queue.length > 0,
   },
   {
-    id: 'tapeout', screen: 'company', title: 'Tape out at the executive desk',
-    why: 'Walk to the Executive Office (north-west end of the corridor) and press E at the executive desk. Press Tape out beside a saved design and order masks; nothing can be sold until a design has been built.',
+    id: 'tapeout', screen: 'company', title: "Tape out at the founder's desk",
+    why: "Walk to the founder's desk in the north-east and press E. Press Tape out beside a saved design and order masks; nothing can be sold until a design has been built.",
     done: (s) => mine(s).length > 0,
   },
   {
     id: 'launch', screen: 'company', title: 'Advance months until silicon is back, then launch',
-    why: 'Press Next month in the top bar (hold it to fast-forward) until your chips return, usually 3 to 12 months. Then press E at the executive desk again and Launch: price above unit cost, and build only what you can afford.',
+    why: "Press Next month in the top bar (hold it to fast-forward) until your chips return, usually 3 to 12 months. Then press E at the founder's desk again and Launch: price above unit cost, and build only what you can afford.",
     done: (s) => mine(s).some((p) => p.launchMonth !== null),
   },
   {
     id: 'sell', screen: 'market', title: 'Sell your first 1,000 units',
-    why: 'Keep pressing Next month. The market review at the conference table (Conference Room, south-west of the corridor) shows which segments buy your chip and how it compares with rivals on price and speed.',
+    why: 'Keep pressing Next month. The market review at the coffee table in the lounge shows which segments buy your chip and how it compares with rivals on price and speed.',
     done: (s) => mine(s).reduce((t, p) => t + p.unitsSold, 0) >= 1000,
   },
 ];

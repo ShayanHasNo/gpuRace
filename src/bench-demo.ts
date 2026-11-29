@@ -1,4 +1,4 @@
-/** Demo for the Computational Testing Laboratory with a fake in-memory App. Open /bench-demo.html. */
+/** Demo for the Computational test bench with a fake in-memory App. Open /bench-demo.html. */
 import { toast } from './ui/kit/kit';
 import type { App } from './ui/app';
 import type { ActionResult, GameState } from './game/types';

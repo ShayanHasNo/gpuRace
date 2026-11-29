@@ -24,7 +24,7 @@ export interface FeedbackOptions {
   next: HTMLButtonElement;
   /** Element the record sparkle bursts from; null centres it near the top of the view. */
   recordsTab: HTMLElement | null;
-  /** Space pans the die in the design editor, so hold-Space fast-forward is off there and in the walkable office. */
+  /** Space pans the die in the design editor, so hold-Space fast-forward is off there and in the walkable apartment. */
   spaceDisabled(): boolean;
   /** Start a fresh company (game-over modal). */
   onNewGame(): void;
@@ -208,7 +208,7 @@ export function mountFeedback(app: App, opts: FeedbackOptions): () => void {
 
     for (const p of player(s)) {
       if (p.status === 'tapeout' && s.month >= p.readyMonth && !prev.ready.has(p.id)) {
-        out.push({ text: `Silicon is back: ${p.name}. Walk to the Executive Office and launch it at the executive desk.`, tone: 'good', stop: true });
+        out.push({ text: `Silicon is back: ${p.name}. Launch it at the founder's desk.`, tone: 'good', stop: true });
       }
       if (p.status === 'selling' && prev.status.get(p.id) === 'tapeout') {
         out.push({ text: `${p.name} launched at $${p.price}; the first sales arrive next month.`, tone: 'good' });
@@ -260,7 +260,7 @@ export function mountFeedback(app: App, opts: FeedbackOptions): () => void {
     const ordered = fresh.map((n, i) => ({ n, i })).sort((a, b) => rank[a.n.tone] - rank[b.n.tone] || a.i - b.i);
     const shown = fresh.length > MAX_NEWS_TOASTS ? ordered.slice(0, MAX_NEWS_TOASTS) : ordered;
     for (const { n } of shown) say(n.text, TONE[n.tone]);
-    if (fresh.length > MAX_NEWS_TOASTS) say(`+${fresh.length - MAX_NEWS_TOASTS} more: read the News panel at the executive desk`, 'info');
+    if (fresh.length > MAX_NEWS_TOASTS) say(`+${fresh.length - MAX_NEWS_TOASTS} more: read the News panel at the founder's desk`, 'info');
   };
 
   const onStore = () => {

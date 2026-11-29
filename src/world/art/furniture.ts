@@ -1,4 +1,5 @@
 import type { Dir } from '../types';
+import { WARM } from '../../render/palette';
 import { PAL, T, shade, mix, alpha, R, P, disc, line, noise, hash2, box3d, groundShadow, type Ctx } from './util';
 import { monitorFront, monitorBack, keyboard, mouse, screenFloorplan, screenCode, screenPlot, idleScreen, COL } from './parts';
 import { paintWall } from './walls';
@@ -251,28 +252,30 @@ export const furniture: Record<string, ObjSpec> = {
   conferenceTable: {
     rise: () => 6, variants: 2,
     draw(c, W, H, _f, v) {
-      const fh = 9, th = H - fh;
-      const top = mix(PAL.cu2, PAL.cu1, 0.45);
-      box3d(c, 0, 0, W, th, fh, top, shade(top, -0.3));
-      // rounded corners
-      for (const [x, y] of [[0, 0], [W - 1, 0]] as const) P(c, x, y, alpha(PAL.void, 0));
-      c.clearRect(0, 0, 1, 1); c.clearRect(W - 1, 0, 1, 1);
-      // sheen
-      for (let x = 4; x < W - 4; x++) if (noise(x >> 2, 1, 4) < 0.4) P(c, x, 2, shade(top, 0.08));
-      R(c, 3, th - 4, W - 6, 1, shade(top, 0.06)); R(c, 5, 3, W - 10, 1, shade(top, 0.05));
-      R(c, 2, th + 2, 3, fh - 3, shade(top, -0.45)); R(c, W - 5, th + 2, 3, fh - 3, shade(top, -0.45));
-      R(c, 8, th + 2, W - 16, 1, shade(top, -0.42));
+      // low wooden coffee table: thick top, short legs, a few papers and a mug
+      const th = Math.min(H - 5, 10), fh = 3;
+      const top = WARM.honey, front = WARM.honeyDk;
       groundShadow(c, 1, H, W - 2);
-      // speakerphone
-      const sx = Math.floor(W / 2) - 5, sy = Math.floor(th / 2) - 3;
-      R(c, sx, sy, 10, 6, alpha(PAL.void, 0.35)); R(c, sx + 1, sy, 8, 5, PAL.ink0); R(c, sx, sy + 1, 10, 3, PAL.ink0);
-      R(c, sx + 1, sy, 8, 1, PAL.ink1); R(c, sx + 3, sy + 1, 4, 2, PAL.bg0);
-      P(c, sx + 2, sy + 3, PAL.good); P(c, sx + 4, sy + 3, PAL.ink2); P(c, sx + 5, sy + 3, PAL.ink2); P(c, sx + 7, sy + 3, PAL.warn);
-      // papers & pens
-      papers(c, 6, 4, 8, 6, v + 1); papers(c, W - 15, th - 11, 8, 6, v + 2); papers(c, W - 24, 3, 7, 5, v + 5);
-      R(c, 16, th - 7, 5, 1, PAL.volt3); P(c, 21, th - 7, PAL.ink4);
-      R(c, W - 30, th - 8, 6, 1, PAL.heat2);
-      mug(c, 26, 3, PAL.ink4); mug(c, W - 10, th - 5, PAL.cu3);
+      // legs
+      R(c, 3, th + fh, 2, H - th - fh, WARM.walnut); R(c, W - 5, th + fh, 2, H - th - fh, WARM.walnut);
+      R(c, 3, th + fh, 1, H - th - fh, shade(WARM.walnut, 0.12));
+      box3d(c, 1, 0, W - 2, th, fh, top, front);
+      c.clearRect(1, 0, 1, 1); c.clearRect(W - 2, 0, 1, 1);
+      // wood grain and sheen
+      for (let x = 4; x < W - 4; x++) if (noise(x >> 1, 3, 4) < 0.35) P(c, x, 2 + (x & 3), shade(top, 0.07));
+      for (let x = 3; x < W - 3; x += 7) P(c, x, th - 2, shade(top, -0.1));
+      R(c, 4, 1, W - 12, 1, WARM.honeyHi);
+      // papers and pens (spread with the width so larger footprints still read)
+      papers(c, 6, 3, 8, 6, v + 1);
+      if (W >= 40) papers(c, 9, 4, 8, 5, v + 4);
+      if (W >= 56) papers(c, W - 22, 3, 8, 6, v + 2);
+      R(c, 16, th - 4, 5, 1, WARM.terracotta); P(c, 21, th - 4, WARM.cream);
+      // mug with a curl of steam colour
+      const mx = W - 14, my = 2;
+      R(c, mx, my + 1, 5, 4, WARM.cream); R(c, mx, my + 1, 5, 1, mix(WARM.cream, '#fff', 0.4)); R(c, mx + 1, my + 1, 3, 1, WARM.walnut);
+      P(c, mx + 5, my + 2, WARM.linen); P(c, mx + 5, my + 3, WARM.linen); R(c, mx, my + 4, 5, 1, shade(WARM.cream, -0.25));
+      // small plate/coaster
+      if (W >= 40) { R(c, mx - 12, th - 5, 6, 2, WARM.sage); R(c, mx - 12, th - 5, 6, 1, shade(WARM.sage, 0.2)); }
     },
   },
   phone: {
@@ -493,20 +496,25 @@ export const furniture: Record<string, ObjSpec> = {
   sofa: {
     rise: () => 6, facings: true,
     draw(c, W, H, f) {
-      const col = mix(PAL.si2, PAL.volt1, 0.5), hi = shade(col, 0.14), dk = shade(col, -0.22);
+      const col = mix(WARM.olive, WARM.honeyHi, 0.45), hi = shade(col, 0.14), dk = shade(col, -0.22);
+      const cush = WARM.cream, cushDk = shade(WARM.cream, -0.18), throwA = WARM.terracotta, throwB = WARM.clay;
       groundShadow(c, 0, H, W);
       if (f === 'up') {
         R(c, 0, -5, W, H + 4, dk); R(c, 1, -4, W - 2, H - 3, shade(col, -0.1)); R(c, 1, -4, W - 2, 1, col);
         for (let x = 8; x < W - 4; x += 12) R(c, x, -3, 1, H - 5, dk);
-        R(c, 2, H - 1, 2, 1, PAL.bg0); R(c, W - 4, H - 1, 2, 1, PAL.bg0);
+        R(c, 4, -3, 6, 5, cush); R(c, 4, -3, 6, 1, mix(cush, '#fff', 0.3)); R(c, 4, 1, 6, 1, cushDk);
+        R(c, W - 11, -3, 6, 5, cush); R(c, W - 11, -3, 6, 1, mix(cush, '#fff', 0.3)); R(c, W - 11, 1, 6, 1, cushDk);
+        R(c, 2, H - 1, 2, 1, WARM.walnut); R(c, W - 4, H - 1, 2, 1, WARM.walnut);
       } else if (f === 'down') {
         R(c, 0, -5, W, 9, dk); R(c, 2, -4, W - 4, 7, shade(col, -0.06)); R(c, 2, -4, W - 4, 1, hi);
         R(c, 0, -3, 4, H - 1, col); R(c, W - 4, -3, 4, H - 1, col); R(c, 0, -3, 4, 1, hi); R(c, W - 4, -3, 4, 1, hi);
         R(c, 0, H - 4, 4, 3, dk); R(c, W - 4, H - 4, 4, 3, dk);
         const half = Math.floor((W - 8) / 2);
         for (const x of [4, 4 + half]) { R(c, x, 3, half, H - 6, col); R(c, x, 3, half, 1, hi); R(c, x, H - 4, half, 2, dk); R(c, x + half - 1, 4, 1, H - 8, shade(col, -0.12)); }
-        R(c, 6, -2, 5, 5, mix(PAL.au, PAL.cu2, 0.5)); R(c, 6, -2, 5, 1, PAL.auHi); // cushion
-        R(c, 2, H - 1, 2, 1, PAL.bg0); R(c, W - 4, H - 1, 2, 1, PAL.bg0);
+        R(c, 6, -2, 6, 5, cush); R(c, 6, -2, 6, 1, mix(cush, '#fff', 0.3)); R(c, 6, 2, 6, 1, cushDk); // cream cushion
+        // folded throw over the right arm
+        R(c, W - 11, -3, 7, 3, throwA); R(c, W - 11, -3, 7, 1, shade(throwA, 0.2)); R(c, W - 11, -1, 7, 1, throwB); R(c, W - 11, 0, 7, 1, shade(throwA, -0.2)); R(c, W - 9, -3, 1, 4, throwB); R(c, W - 6, -3, 1, 4, throwB);
+        R(c, 2, H - 1, 2, 1, WARM.walnut); R(c, W - 4, H - 1, 2, 1, WARM.walnut);
       } else {
         const right = f === 'right';
         const X = (x: number, w: number) => (right ? x : W - x - w);
@@ -520,7 +528,7 @@ export const furniture: Record<string, ObjSpec> = {
           const yy = 0 + i * (ch + 1);
           R(c, X(6, sw), yy, sw, ch, shade(col, -0.04)); R(c, X(6, sw), yy, sw, 1, hi); R(c, X(6, 1), yy, 1, ch, shade(col, -0.2));
         }
-        R(c, X(8, 4), 3, 4, 4, mix(PAL.au, PAL.cu2, 0.5)); R(c, X(8, 4), 3, 4, 1, PAL.auHi);
+        R(c, X(8, 4), 3, 4, 4, cush); R(c, X(8, 4), 3, 4, 1, mix(cush, '#fff', 0.3)); R(c, X(8, 4), 6, 4, 1, cushDk); R(c, X(7, 6), 0, 6, 2, throwA); R(c, X(7, 6), 1, 6, 1, throwB);
       }
     },
   },
@@ -589,17 +597,24 @@ export const furniture: Record<string, ObjSpec> = {
   rug: {
     rise: () => 0, variants: 3,
     draw(c, W, H, _f, v) {
-      const base = [mix(PAL.si1, PAL.teal, 0.3), mix(PAL.cu0, PAL.cu1, 0.5), mix(PAL.volt0, PAL.violet, 0.2)][v]!;
-      const acc = [PAL.au, PAL.si4, PAL.cu3][v]!;
+      // woven warm rug: clay field, cream and sage border bands, a stepped diamond row
+      const base = [WARM.clay, mix(WARM.terracotta, WARM.clay, 0.45), mix(WARM.clay, WARM.linen, 0.3)][v]!;
+      const border = [WARM.sage, WARM.olive, WARM.sage][v]!;
+      const acc = [WARM.cream, WARM.linen, WARM.terracotta][v]!;
       R(c, 1, 2, W - 2, H - 4, base);
       for (let y = 2; y < H - 2; y++) for (let x = 1; x < W - 1; x++) { const n = noise(x, y, 4); if (n < 0.08) P(c, x, y, shade(base, 0.07)); else if (n > 0.94) P(c, x, y, shade(base, -0.08)); }
       const b = (inset: number, col: string) => { R(c, 1 + inset, 2 + inset, W - 2 - inset * 2, 1, col); R(c, 1 + inset, H - 3 - inset, W - 2 - inset * 2, 1, col); R(c, 1 + inset, 2 + inset, 1, H - 4 - inset * 2, col); R(c, W - 2 - inset, 2 + inset, 1, H - 4 - inset * 2, col); };
-      b(0, shade(base, -0.28)); b(2, mix(base, acc, 0.65)); b(4, shade(base, -0.15));
-      // central lozenge pattern
+      b(0, shade(border, -0.2)); b(1, border); b(2, border); b(3, acc); b(5, mix(base, acc, 0.5));
+      // woven texture on the border bands
+      for (let x = 2; x < W - 2; x += 2) { P(c, x, 3, shade(border, 0.15)); P(c, x + 1, H - 5, shade(border, 0.15)); }
+      // stepped diamond row along the middle, in the cream accent
       const my = Math.floor(H / 2);
-      for (let x = 8; x < W - 8; x += 4) { P(c, x, my, mix(base, acc, 0.55)); P(c, x + 1, my - 1, mix(base, acc, 0.35)); P(c, x + 1, my + 1, mix(base, acc, 0.35)); }
+      for (let x = 10; x < W - 10; x += 6) {
+        P(c, x, my, acc); P(c, x - 1, my, mix(base, acc, 0.6)); P(c, x + 1, my, mix(base, acc, 0.6));
+        P(c, x, my - 1, mix(base, acc, 0.7)); P(c, x, my + 1, mix(base, acc, 0.7));
+      }
       // fringe
-      for (let y = 3; y < H - 3; y += 2) { P(c, 0, y, mix(base, PAL.ink4, 0.4)); P(c, W - 1, y, mix(base, PAL.ink4, 0.4)); }
+      for (let y = 3; y < H - 3; y += 2) { P(c, 0, y, WARM.cream); P(c, W - 1, y, WARM.cream); }
     },
   },
   bin: {
