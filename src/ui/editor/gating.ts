@@ -37,7 +37,7 @@ export class Gating {
     try { return this.mod.featureAllowed(this.features, feature); } catch { return true; }
   }
 
-  /** Highest unlocked number for a numeric cap like 'die' or 'depth'; absMax when not gated. */
+  /** Highest unlocked number for a numeric cap like 'die' or 'depth' (0 if none); absMax when not gated. */
   cap(prefix: string, absMax: number): number {
     if (!this.mod) return absMax;
     let best = -1;
@@ -46,7 +46,7 @@ export class Gating {
       const n = Number(f.slice(prefix.length + 1));
       if (Number.isFinite(n) && n > best) best = n;
     }
-    return best < 0 ? absMax : Math.min(absMax, best);
+    return best < 0 ? 0 : Math.min(absMax, best);
   }
 
   issues(design: GpuDesign): DesignIssue[] {

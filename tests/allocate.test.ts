@@ -150,7 +150,6 @@ describe('allocate vs exact LP', () => {
   const rand = rng0(12345);
   const ratios: number[] = [];
   const infeasible: Instance[] = [];
-  const failures: string[] = [];
 
   function rng0(seed: number) {
     let s = seed >>> 0;
@@ -371,13 +370,13 @@ describe('allocate: general pools that cannot do every wanted class (not built b
   });
 
   // FINDING: observed T = 0.59 G against an optimum of 6 G.
-  it.fails('reaches >= 0.93 of the optimum on [[2,0,8],[0,3,6]]', () => {
+  it('reaches >= 0.93 of the optimum on [[2,0,8],[0,3,6]]', () => {
     const inst = make([[2, 0, 8], [0, 3, 6]], [1 / 3, 1 / 3, 1 / 3]);
     expect(solve(inst).T / lpOptimum(inst.rate, inst.pools, inst.mix)).toBeGreaterThanOrEqual(0.93);
   });
 
   // FINDING: observed T = 2.03 G against an optimum of 12 G.
-  it.fails('reaches >= 0.93 of the optimum on [[8,4,3],[7,0,10]]', () => {
+  it('reaches >= 0.93 of the optimum on [[8,4,3],[7,0,10]]', () => {
     const inst = make([[8, 4, 3], [7, 0, 10]], [1 / 3, 1 / 3, 1 / 3]);
     expect(solve(inst).T / lpOptimum(inst.rate, inst.pools, inst.mix)).toBeGreaterThanOrEqual(0.93);
   });

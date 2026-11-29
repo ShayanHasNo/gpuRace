@@ -57,7 +57,7 @@ export function capSlider(o: CapSliderOpts): SliderEl {
 
 export function readout(label: string, value = '-'): HTMLElement & { set(v: string, tone?: string): void } {
   const v = h('span', { class: 'ed-ro-val' }, value);
-  const el = h('div', { class: 'ed-ro' }, h('span', { class: 'ed-ro-label' }, label), v) as HTMLElement & { set(v: string, tone?: string): void };
+  const el = h('div', { class: 'ed-ro' }, h('span', { class: 'ed-ro-label' }, label), v) as unknown as HTMLElement & { set(v: string, tone?: string): void };
   el.set = (nv, tone) => { if (v.textContent !== nv) v.textContent = nv; v.dataset.tone = tone ?? ''; };
   return el;
 }
@@ -70,5 +70,5 @@ export const fmt = {
     const a = Math.abs(v);
     return a >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : a >= 1e4 ? `$${(v / 1e3).toFixed(1)}k` : `$${v.toFixed(0)}`;
   },
-  gb: (v: number) => (v >= 1 ? `${v} GB` : `${Math.round(v * 1024)} MB`),
+  gb: (v: number) => (v >= 1 ? `${v} GB` : `${Math.round(v * 1000)} MB`),
 };

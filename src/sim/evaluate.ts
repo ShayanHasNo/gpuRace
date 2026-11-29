@@ -316,6 +316,7 @@ export function allocate(
     return t * scale;
   };
   const save = (): void => {
+    A_yBest.set(y);
     for (let i = 0; i < nf; i++) {
       for (let k = 0; k < ca; k++) out[flex[i] * NC + act[k]] = w[i * NC + k];
     }
@@ -331,9 +332,51 @@ export function allocate(
     }
   }
   if (nSurplus > 0) best = measure(y);
-  let spread = A_S;
   save();
-  for (let it = 0; it < 14 && spread > 1e-5 && ca - nSurplus > 1; it++) {
+  // Two strategies from the same start, keeping the better result: Newton (fast, good when
+  // every class has slope) and damped least squares (survives saturated classes).
+  const y0 = A_y0;
+  const yBest = A_yBest;
+  const sur0 = A_sur0;
+  y0.set(y);
+  yBest.set(y);
+  sur0.set(surplus);
+  const nSurplus0 = nSurplus;
+  for (let mode = 0; mode < 2; mode++) {
+  y.set(y0);
+  surplus.set(sur0);
+  nSurplus = nSurplus0;
+  measure(y);
+  let spread = A_S;
+  let lambda = 1e-3;
+  for (let it = 0; it < (mode === 0 ? 24 : 60) && spread > 1e-8 && ca - nSurplus > 1; it++) {
+    // Re-check which classes are covered by forced production alone at the current T.
+    let changed = false;
+    for (let k = 0; k < ca; k++) {
+      const forced = (off[k] * scale) / mix[act[k]];
+      if (!surplus[k] && forced > best * 1.02) {
+        surplus[k] = 1;
+        nSurplus++;
+        y[act[k]] = -60;
+        changed = true;
+      } else if (surplus[k] && forced < best * 0.98) {
+        let lo = 0;
+        for (let j = 0; j < ca; j++) if (!surplus[j]) lo = Math.min(lo, y[act[j]]);
+        surplus[k] = 0;
+        nSurplus--;
+        y[act[k]] = lo - 1;
+        changed = true;
+      }
+    }
+    if (changed) {
+      const t = measure(y);
+      spread = A_S;
+      if (t > best) {
+        best = t;
+        save();
+      }
+      if (ca - nSurplus <= 1) break;
+    }
     // A class nobody is producing has no gradient to follow: lift its price until it
     // ties for first choice in the pool where that costs least.
     let starved = false;
@@ -363,49 +406,97 @@ export function allocate(
     let mean = 0;
     for (let k = 0; k < ca; k++) if (!surplus[k]) mean += F[k];
     mean /= ca - nSurplus;
-    for (let i = 0; i < ca * (ca + 1); i++) m[i] = 0;
+    // Jacobian of the log production ratios with respect to log prices.
+    const J = Hm;
+    for (let i = 0; i < ca * ca; i++) J[i] = 0;
     for (let k = 0; k < ca; k++) {
-      const row = k * (ca + 1);
-      if (surplus[k]) {
-        m[row + k] = 1;
-        continue;
-      }
+      if (surplus[k]) continue;
+      const row = k * ca;
       const pk = Math.max(prod[k], 1e-300);
       for (let i = 0; i < nf; i++) {
         const wk = w[i * NC + k];
         if (wk === 0) continue;
         const x = (beta * Math.exp(lr[i * NC + k]) * wk) / pk;
-        for (let j = 0; j < ca; j++) if (!surplus[j]) m[row + j] -= x * w[i * NC + j];
-        m[row + k] += x;
+        for (let j = 0; j < ca; j++) if (!surplus[j]) J[row + j] -= x * w[i * NC + j];
+        J[row + k] += x;
       }
-      for (let j = 0; j < ca; j++) if (!surplus[j]) m[row + j] += 1 / ca;
-      m[row + k] += 1e-9;
-      m[row + ca] = -(F[k] - mean);
     }
-    if (!solveLinear(m, ca, d)) break;
-    let dmax = 0;
-    for (let k = 0; k < ca; k++) if (Math.abs(d[k]) > dmax) dmax = Math.abs(d[k]);
-    let step = dmax > 4 ? 4 / dmax : 1;
+    // Levenberg-Marquardt step: (J'J + lambda I) d = -J'r. Saturated classes have empty
+    // rows, so plain Newton is singular here; the damping keeps the step sane.
+    let diag = 0;
+    for (let a = 0; a < ca; a++) {
+      let s = 0;
+      for (let k = 0; k < ca; k++) s += J[k * ca + a] * J[k * ca + a];
+      if (s > diag) diag = s;
+    }
+    if (diag <= 0) break;
     let moved = false;
-    for (let tries = 0; tries < 6; tries++) {
-      yt.set(y);
-      for (let k = 0; k < ca; k++) if (!surplus[k]) yt[act[k]] += step * d[k];
-      const t = measure(yt);
-      if (A_S < spread || t > best) {
-        y.set(yt);
-        spread = A_S;
-        if (t > best) {
-          best = t;
-          save();
+    // First try a plain Newton step: fast when every class has slope.
+    for (let k = 0; k < ca; k++) {
+      const row = k * (ca + 1);
+      for (let j = 0; j < ca; j++) m[row + j] = surplus[k] ? (j === k ? 1 : 0) : J[k * ca + j] + (surplus[j] ? 0 : 1 / ca);
+      if (!surplus[k]) m[row + k] += 1e-9;
+      m[row + ca] = surplus[k] ? 0 : -(F[k] - mean);
+    }
+    if (mode === 0 && solveLinear(m, ca, d)) {
+      let dmax = 0;
+      for (let k = 0; k < ca; k++) if (Math.abs(d[k]) > dmax) dmax = Math.abs(d[k]);
+      let step = dmax > 4 ? 4 / dmax : 1;
+      for (let tries = 0; tries < 6 && !moved; tries++) {
+        yt.set(y);
+        for (let k = 0; k < ca; k++) if (!surplus[k]) yt[act[k]] += step * d[k];
+        const t = measure(yt);
+        if (A_S < spread || t > best) {
+          y.set(yt);
+          spread = A_S;
+          if (t > best) {
+            best = t;
+            save();
+          }
+          moved = true;
         }
-        moved = true;
-        break;
+        step *= 0.4;
       }
-      step *= 0.4;
+    }
+    // Newton is singular or useless when a class has no slope: fall back to damped steps.
+    if (!moved) measure(y);
+    for (let tries = 0; mode === 1 && tries < 7 && !moved; tries++) {
+      for (let a = 0; a < ca; a++) {
+        for (let c = 0; c < ca; c++) {
+          let s = 0;
+          for (let k = 0; k < ca; k++) s += J[k * ca + a] * J[k * ca + c];
+          m[a * (ca + 1) + c] = s + (a === c ? lambda * diag : 0);
+        }
+        let rhs = 0;
+        for (let k = 0; k < ca; k++) if (!surplus[k]) rhs -= J[k * ca + a] * (F[k] - mean);
+        m[a * (ca + 1) + ca] = rhs;
+      }
+      if (solveLinear(m, ca, d)) {
+        let dmax = 0;
+        for (let k = 0; k < ca; k++) if (Math.abs(d[k]) > dmax) dmax = Math.abs(d[k]);
+        const lim = dmax > 0.15 ? 0.15 / dmax : 1;
+        yt.set(y);
+        for (let k = 0; k < ca; k++) if (!surplus[k]) yt[act[k]] += lim * d[k];
+        const t = measure(yt);
+        if (A_S < spread || t > best) {
+          y.set(yt);
+          spread = A_S;
+          if (t > best) {
+            best = t;
+            save();
+          }
+          moved = true;
+          lambda = Math.max(lambda / 4, 1e-8);
+          break;
+        }
+      }
+      lambda *= 8;
     }
     if (!moved) break;
     measure(y);
   }
+  }
+  y.set(yBest);
   // Leave the warm-start prices well conditioned.
   tidy(y);
   best = Number.isFinite(best) ? Math.max(best, 0) : 0;
@@ -426,6 +517,9 @@ let A_w = new Float64Array(64 * NC);
 let A_sm = new Float64Array(64);
 let A_flex = new Int32Array(64);
 let A_S = 0;
+const A_y0 = new Float64Array(NC);
+const A_yBest = new Float64Array(NC);
+const A_sur0 = new Uint8Array(NC);
 const A_act = new Int32Array(NC);
 const A_off = new Float64Array(NC);
 const A_surplus = new Uint8Array(NC);
@@ -624,6 +718,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
   }
 
   let throughput = 0;
+  let lastOpt = 0;
   let serialRate = 0;
   let totalPower = 0;
   let peakTemp = cooler.ambientC;
@@ -760,9 +855,10 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
           let users = 0;
           for (const x of execs) if (L.memRoute[x]!.nodes.includes(at)) users++;
           const s = total > 0 && mine > 0 ? mine / total : 1 / Math.max(1, users);
-          const ceff = capacityKB[at] * 1024 * Math.pow(s, 0.7) * Math.sqrt(64 / line);
+          // Conflict misses: few ways waste part of the array.
+          const ceff = capacityKB[at] * 1024 * Math.pow(s, 0.7) * Math.sqrt(64 / line) * (1 - 0.3 / assoc);
           cmax = Math.max(cmax, ceff) + 0.3 * Math.min(cmax, ceff);
-          const alpha = workload.localityAlpha * (1 - 0.25 / assoc);
+          const alpha = workload.localityAlpha;
           const gNew = Math.min(g, 1 / (1 + Math.pow(cmax / (MODEL.halfMissFraction * ws), alpha)));
           const access =
             (8 + 2.2 * Math.log2(Math.max(2, capacityKB[at])) + 1.5 * Math.log2(assoc)) *
@@ -831,7 +927,10 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
         rate[r * NC + c] = (f * p.lanes * eff * usable) / (1 + usable * stall);
       }
     }
-    const tOpt = allocate(rate, P, mix, alloc, price, iter > 0);
+    let tOpt = allocate(rate, P, mix, alloc, price, iter > 0);
+    // A warm start that lands well below the last answer has gone wrong: solve from scratch.
+    if (iter > 0 && tOpt < 0.85 * lastOpt) tOpt = allocate(rate, P, mix, alloc, price, false);
+    lastOpt = tOpt;
     // Naive allocation: every compute block balances the mix on its own.
     let allocQ = 0;
     let allocW = 0;
@@ -1223,6 +1322,13 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
   }));
 
   const issues = L.issues.slice();
+  if (peakTemp > 200) {
+    issues.push({
+      severity: 'error',
+      code: 'thermal-runaway',
+      message: 'Leakage heats the chip faster than the cooler can remove it: thermal runaway. Lower the voltage, shrink the logic or fit a bigger cooler.',
+    });
+  }
   for (const [d, i] of limiter) {
     if (blocks[i].kind !== 'compute' && blocks[i].kind !== 'fixed') {
       issues.push({
@@ -1244,7 +1350,7 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     opsPerSec: tPar,
     powerW: boardPower,
     efficiency: boardPower > 0 && Number.isFinite(score) ? score / boardPower : 0,
-    peakTempC: peakTemp,
+    peakTempC: Math.min(peakTemp, 999),
     throttle: clamp(throttle, 0, 1),
     compatibility,
     bottlenecks: bn,

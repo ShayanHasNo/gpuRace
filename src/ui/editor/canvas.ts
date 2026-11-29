@@ -25,6 +25,8 @@ type Drag =
 
 export interface DieViewHooks {
   newBlock(kind: BlockKind, r: Rect): Block | null;
+  blockLock(kind: BlockKind): string | null;
+  laneCap(): number;
   toast(msg: string, tone?: 'good' | 'warn' | 'bad' | 'info'): void;
 }
 
@@ -58,6 +60,8 @@ export class DieView {
   private panX = 0;
   private panY = 0;
   private centered = false;
+  /** Until the user pans or zooms, resizes keep the die fitted and centred. */
+  private autoFit = true;
   private drag: Drag | null = null;
   private cursor: { x: number; y: number } | null = null;
   private hoverBlock: string | null = null;
@@ -131,11 +135,16 @@ export class DieView {
       this.ctx.imageSmoothingEnabled = false;
       if (this.centered) { this.panX = Math.round(W / 2 - cx); this.panY = Math.round(H / 2 - cy); }
     }
-    if (!this.centered && cssW > 2 && cssH > 2) { this.fitZoom(); this.center(); this.centered = true; }
+    if ((!this.centered || this.autoFit) && cssW > 2 && cssH > 2) {
+      const z = this.ed.cellPx;
+      this.fitZoom(); this.center(); this.centered = true;
+      if (z !== this.ed.cellPx) this.ed.emit({ type: 'view' });
+    }
   }
 
   /** Largest zoom level at which the whole die fits. */
   fitZoom() {
+    this.autoFit = true;
     const d = this.ed.design;
     let z: number = ZOOMS[0];
     for (const c of ZOOMS) if (d.dieW * c + 24 <= this.W && d.dieH * c + 24 <= this.H) z = c;
@@ -157,6 +166,7 @@ export class DieView {
 
   setZoom(cellPx: number, anchor?: { x: number; y: number }) {
     const old = this.ed.cellPx;
+    this.autoFit = false;
     if (cellPx === old) return;
     const a = anchor ?? { x: this.W / 2, y: this.H / 2 };
     const wx = (a.x - this.panX) / old, wy = (a.y - this.panY) / old;
@@ -338,7 +348,8 @@ export class DieView {
       return;
     }
     ed.pendingLink = null;
-    ed.commit((d) => { d.links.push({ a: p, b: b.id, lanes: 8, medium: 'metal' }); });
+    const lanes = Math.max(1, Math.min(8, this.hooks.laneCap()));
+    ed.commit((d) => { d.links.push({ a: p, b: b.id, lanes, medium: 'metal' }); });
     ed.select({ type: 'link', a: p, b: b.id });
     ed.emit({ type: 'tool' });
   }
@@ -350,7 +361,7 @@ export class DieView {
     const cell = this.cellOf(w);
     const d = this.drag;
     if (d) {
-      if (d.kind === 'pan') { this.panX = Math.round(d.px0 + l.x - d.sx); this.panY = Math.round(d.py0 + l.y - d.sy); }
+      if (d.kind === 'pan') { this.autoFit = false; this.panX = Math.round(d.px0 + l.x - d.sx); this.panY = Math.round(d.py0 + l.y - d.sy); }
       else if (d.kind === 'place') { if (cell.x !== d.c1.x || cell.y !== d.c1.y) { d.c1 = cell; d.moved = true; } }
       else if (d.kind === 'move') {
         const nx = cell.x - d.offX, ny = cell.y - d.offY;
@@ -397,7 +408,9 @@ export class DieView {
         const fits = f && Math.abs(f.x - r.x) + Math.abs(f.y - r.y) <= 3;
         if (fits) r = { ...r, ...f };
       }
-      if (!rectFree(ed.design, r)) {
+      const lock = this.hooks.blockLock(d.block);
+      if (lock) this.hooks.toast(lock, 'warn');
+      else if (!rectFree(ed.design, r)) {
         this.hooks.toast(r.x < 0 || r.y < 0 || r.x + r.w > ed.design.dieW || r.y + r.h > ed.design.dieH ? 'That does not fit on the die.' : 'Blocks may not overlap.', 'warn');
       } else {
         const nb = this.hooks.newBlock(d.block, r);
@@ -459,6 +472,8 @@ export class DieView {
     ctx.fillStyle = PAL.void;
     ctx.fillRect(0, 0, this.W, this.H);
     this.drawBackdrop(ctx);
+    const geo = `${this.panX},${this.panY},${c},${this.s / this.dpr}`;
+    if (this.canvas.dataset.geo !== geo) this.canvas.dataset.geo = geo;
     ctx.translate(this.panX, this.panY);
     // die shadow + background
     ctx.fillStyle = PAL.bg0;
@@ -495,6 +510,7 @@ export class DieView {
     // routes of the selected executor
     const sb = ed.selectedBlock();
     const routeLabels: Array<{ b: Block; text: string; color: string }> = [];
+    this.routeLines = [];
     if (sb && (sb.kind === 'compute' || sb.kind === 'fixed')) this.drawRoutes(ctx, sb, routeLabels);
 
     // blocks
@@ -508,6 +524,16 @@ export class DieView {
 
     // overlay
     if (ed.overlay !== 'none') this.drawOverlayLayer(ctx);
+
+    // thin traces over the blocks so links hidden under them stay readable
+    if (ed.linkLoad && report) {
+      for (const l of d.links) {
+        const lr = this.linkRep.get(linkKey(l.a, l.b));
+        const g = this.linkGeo(l);
+        if (g && lr) this.band(ctx, g.ax, g.ay, g.bx, g.by, 2, congestionColor(Math.min(1, lr.utilisation / 1.2)), 0.9);
+      }
+    }
+    for (const r of this.routeLines) this.band(ctx, r.ax, r.ay, r.bx, r.by, 2, r.col, 0.9);
 
     // hover and selection frames
     if (this.hoverBlock && !drag && this.hoverBlock !== sb?.id) {
@@ -635,6 +661,8 @@ export class DieView {
     for (let y = ay; y !== by; y += sy, k++) if ((k >> 1) % 2 === 0) ctx.fillRect(bx, y, 2, 1);
   }
 
+  private routeLines: Array<{ ax: number; ay: number; bx: number; by: number; col: string }> = [];
+
   private drawRoutes(ctx: Ctx, sb: Block, labels: Array<{ b: Block; text: string; color: string }>) {
     const L = this.ed.layout;
     const i = L.index.get(sb.id);
@@ -650,7 +678,7 @@ export class DieView {
         const link = this.ed.design.links.find((l) => sameLink(l, L.blocks[lg.a]!.id, L.blocks[lg.b]!.id));
         if (!link) continue;
         const g = this.linkGeo(link);
-        if (g) this.band(ctx, g.ax, g.ay, g.bx, g.by, g.th + 2, col, 0.55);
+        if (g) { this.band(ctx, g.ax, g.ay, g.bx, g.by, g.th + 2, col, 0.55); this.routeLines.push({ ax: g.ax, ay: g.ay, bx: g.bx, by: g.by, col }); }
       }
       let level = 1;
       route.nodes.forEach((ni) => {
@@ -714,7 +742,7 @@ export class DieView {
     let lo = Infinity, hi = -Infinity;
     const arr = ed.overlay === 'temp' ? o.tempC : ed.overlay === 'power' ? o.powerW : o.voltage;
     for (let i = 0; i < arr.length; i++) { const v = arr[i]!; if (v < lo) lo = v; if (v > hi) hi = v; }
-    if (ed.overlay === 'temp') return { values: arr, min: 30, max: Math.max(100, Math.ceil(hi)), fmt: (v) => `${Math.round(v)}°` };
+    if (ed.overlay === 'temp') { const a = Math.floor(lo); return { values: arr, min: a, max: Math.max(a + 10, Math.ceil(hi)), fmt: (v) => `${Math.round(v)}°` }; }
     if (ed.overlay === 'power') return { values: arr, min: 0, max: Math.max(0.01, hi), fmt: (v) => v.toFixed(2) };
     if (hi - lo < 0.02) lo = hi - 0.02;
     return { values: arr, min: lo, max: hi, fmt: (v) => v.toFixed(2) };
@@ -726,7 +754,7 @@ export class DieView {
     const od = this.overlayData();
     if (!od) return;
     const d = this.ed.design;
-    drawOverlay(ctx, od.values, d.dieW, d.dieH, this.ed.cellPx, OVERLAY_INFO[mode].ramp, od.min, od.max, 0.72);
+    drawOverlay(ctx, od.values, d.dieW, d.dieH, this.ed.cellPx, OVERLAY_INFO[mode].ramp, od.min, od.max, 0.55);
   }
 
   private drawLegends(ctx: Ctx) {

@@ -315,7 +315,7 @@ export class Inspector {
         button('Delete', () => ed.commit((d) => { d.links = d.links.filter((q) => !sameLink(q, l.a, l.b)); }), { variant: 'danger', title: 'Delete link (Del)' })),
       h('p', { class: 'ed-help' }, 'A bundle of wires routed as an L over the grid. Capacity, routing congestion and power all scale with lanes.'),
       this.section('Parameters',
-        capSlider({ label: 'Lanes', min: 1, max: 64, value: l.lanes, onInput: (v) => setLink('lanes', (x) => { x.lanes = v; }) }),
+        capSlider({ label: 'Lanes', min: 1, max: 64, value: l.lanes, cap: this.gating.cap('lanes', 64), onInput: (v) => setLink('lanes', (x) => { x.lanes = v; }) }),
         gatedSelect('Medium', [{ value: 'metal', label: 'Metal', feature: 'medium:metal' }, { value: 'optical', label: 'Optical', feature: 'medium:optical' }], l.medium, this.gating,
           (v) => setLink('medium', (x) => { x.medium = v as Link['medium']; })),
         h('p', { class: 'ed-help' }, 'Optical: fast over distance, barely congests routing, fixed conversion latency.')),
@@ -353,7 +353,7 @@ export class Inspector {
         gatedSelect('Memory', MEMORY_ORDER.map((id) => ({ value: id, label: t.memories[id]!.name, feature: `memory:${id}` })), p.memory, g, (v) => this.setPkg('mem', (x) => { x.pkg.memory = v; }, true)),
         gatedSelect('Capacity', gbs.map((v) => ({ value: String(v), label: fmt.gb(v) })), String(p.memoryGB), g, (v) => this.setPkg('gb', (x) => { x.pkg.memoryGB = Number(v); })),
         h('p', { class: 'ed-help' }, mem ? `${mem.name}: ${mem.gbpsPerChannel} GB/s per channel, ${mem.latencyNs} ns, $${mem.dollarsPerGB}/GB.` : ''),
-        h('div', { class: 'ed-ro-grid' }, ro.ch, ro.bw, ro.vr)),
+        h('div', { class: 'ed-ro-grid' }, ro.ch, ro.bw), ro.vr),
       this.section('Board',
         gatedSelect('Cooler', COOLER_ORDER.map((id) => ({ value: id, label: t.coolers[id]!.name, feature: `cooler:${id}` })), p.cooler, g, (v) => this.setPkg('cooler', (x) => { x.pkg.cooler = v; }, true)),
         h('div', { class: 'ed-ro-grid' }, ro.cool, readout('Cooler cost', cool ? `$${cool.cost}` : '-')),
@@ -376,8 +376,11 @@ export class Inspector {
     const rows = SW_OPTS.map((k) => {
       const share = h('span', { class: 'ed-share' });
       shares.set(k, share);
-      return h('div', { class: 'ed-unit-row' }, capSlider({ label: SW_LABEL[k], min: 0, max: 10, step: 0.5, value: d.software.focus[k], format: (v) => v.toFixed(1), hint: SW_HINT[k],
-        onInput: (v) => { this.setPkg(`sw:${k}`, (x) => { x.software.focus[k] = v; }); sync(); } }), share);
+      const locked = !this.gating.allowed(`sw:${k}`);
+      const s = capSlider({ label: SW_LABEL[k], min: 0, max: 10, step: 0.5, value: d.software.focus[k], cap: locked ? 0 : 10, format: (v) => v.toFixed(1), hint: locked ? `${SW_HINT[k]} Needs research.` : SW_HINT[k],
+        onInput: (v) => { this.setPkg(`sw:${k}`, (x) => { x.software.focus[k] = v; }); sync(); } });
+      if (locked) s.classList.add('ed-locked');
+      return h('div', { class: 'ed-unit-row' }, s, share);
     });
     queueMicrotask(sync);
     return [this.section('Software focus', h('p', { class: 'ed-help' }, 'How the driver team spends its budget. Shares are normalised.'), ...rows, h('p', { class: 'ed-help' }, ctxInfo))];

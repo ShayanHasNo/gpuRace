@@ -19,7 +19,9 @@
  * L2 to its memctl, and each executor to the scheduler, through its slice's router once
  * executor counts get large.
  */
+import { evaluate } from '../sim/evaluate';
 import { analyzeLayout } from '../sim/layout';
+import { WORKLOAD_BY_ID } from '../sim/workloads';
 import { makeRng, type Rng } from '../sim/rng';
 import type {
   Block,
@@ -34,7 +36,7 @@ import type {
   TechCatalog,
 } from '../sim/types';
 import { COOLER_ORDER, NODE_ORDER } from '../sim/catalog';
-import { computeSpec } from './spec';
+import { computeSpec, warrantyFailureRate } from './spec';
 import type { GameState, NewsItem, Product, Rival } from './types';
 
 export type Archetype = 'brute' | 'frugal' | 'fixed' | 'cachey';
@@ -63,9 +65,9 @@ interface ArchetypeTraits {
 }
 
 const TRAITS: Record<Archetype, ArchetypeTraits> = {
-  brute: { nodeLag: 0, dieScale: 1.15, voltage: 1.1, guardband: 0.06, coolerOffset: 1, memScale: 2, memEdge: 1, margin: 2.1, l2Rows: 1, l1: false, powerBudget: 0.7 },
-  frugal: { nodeLag: 8, dieScale: 0.75, voltage: 0.8, guardband: 0.12, coolerOffset: -1, memScale: 0.5, memEdge: 0.5, margin: 1.45, l2Rows: 1, l1: false, powerBudget: 0.3 },
-  fixed: { nodeLag: 6, dieScale: 1.0, voltage: 1.0, guardband: 0.1, coolerOffset: 0, memScale: 1, memEdge: 0.8, margin: 1.8, l2Rows: 1, l1: false, powerBudget: 0.5 },
+  brute: { nodeLag: 0, dieScale: 1.0, voltage: 1.05, guardband: 0.08, coolerOffset: 1, memScale: 2, memEdge: 0.9, margin: 2.1, l2Rows: 1, l1: false, powerBudget: 0.6 },
+  frugal: { nodeLag: 8, dieScale: 0.9, voltage: 0.9, guardband: 0.12, coolerOffset: -1, memScale: 0.75, memEdge: 0.5, margin: 1.45, l2Rows: 1, l1: false, powerBudget: 0.3 },
+  fixed: { nodeLag: 6, dieScale: 0.95, voltage: 1.0, guardband: 0.1, coolerOffset: 0, memScale: 1, memEdge: 0.8, margin: 1.8, l2Rows: 1, l1: false, powerBudget: 0.5 },
   cachey: { nodeLag: 3, dieScale: 0.95, voltage: 1.0, guardband: 0.1, coolerOffset: 0, memScale: 1, memEdge: 0.7, margin: 1.9, l2Rows: 2, l1: true, powerBudget: 0.5 },
 };
 
@@ -125,7 +127,8 @@ function memoryGBAt(month: number): number {
 
 function coolerAt(month: number, offset: number): string {
   const tier = 1 + (month >= 54 ? 1 : 0) + (month >= 140 ? 1 : 0) + (month >= 230 ? 1 : 0) + (month >= 320 ? 1 : 0);
-  const i = clampN(tier + offset, 0, 5); // phase-change chillers are not a retail product
+  // Desktop boards always have at least a fan; phase-change chillers are not a retail product.
+  const i = clampN(tier + offset, 1, 5);
   return COOLER_ORDER[i];
 }
 
@@ -199,9 +202,13 @@ function schedulerPolicy(a: Archetype, t: number): SchedPolicy {
 
 function fixedFns(a: Archetype, month: number): FixedFn[] {
   if (a !== 'fixed') return [];
-  const fns: FixedFn[] = ['ras', 'tex'];
-  if (month >= 160) fns.push('mat');
+  // Ordered by priority: the newest engines take the most slots.
+  const fns: FixedFn[] = [];
   if (month >= 230) fns.push('rt');
+  if (month >= 160) fns.push('mat');
+  fns.push('ras');
+  if (month >= 230) fns.push('rt');
+  if (month >= 30) fns.push('tex');
   return fns;
 }
 
@@ -232,7 +239,7 @@ export function planDie(
   depth: number,
   issue: number,
   vJitter = 1,
-): DiePlan {
+): DiePlan[] {
   const tr = traitsOf(archetype);
   const newest = NODE_ORDER.indexOf(nodeAt(month, tr.nodeLag));
   const ambient = cooler ? cooler.ambientC : 35;
@@ -241,7 +248,7 @@ export function planDie(
   const coolPerCell = 1.6 * (cooler ? cooler.cellWPerK : 0.004) * Math.max(10, tj - ambient);
   const budgetW = (cooler ? cooler.maxWatts : 60) * tr.powerBudget;
   const eraSide = (10 + 18 * Math.min(1, month / 300)) * tr.dieScale;
-  let best: DiePlan | null = null;
+  const plans: DiePlan[] = [];
   for (let i = newest; i >= Math.max(0, newest - 2); i--) {
     const node = tech.nodes[NODE_ORDER[i]];
     if (!node) continue;
@@ -257,10 +264,11 @@ export function planDie(
     // A plan whose heat density the cooler cannot hold runs away thermally: heavy penalty.
     const overheat = Math.max(1, wattsPerDieCell / coolPerCell);
     const merit = (side * side * 0.6 * fill * node.density * est.fGHz) / Math.pow(overheat, 6);
-    // Prefer the newest node unless an older one is clearly better.
-    if (!best || merit > best.merit * 1.15) best = { nodeId: node.id, voltage: v, side, fill, merit };
+    // Newer nodes get a 15% preference (marketing, and the estimate is conservative).
+    plans.push({ nodeId: node.id, voltage: v, side, fill, merit: merit * Math.pow(1.15, i - newest + 2) });
   }
-  return best ?? { nodeId: NODE_ORDER[0], voltage: 2.5, side: 10, fill: 1, merit: 0 };
+  plans.sort((x, y) => y.merit - x.merit);
+  return plans.length ? plans : [{ nodeId: NODE_ORDER[0], voltage: 2.5, side: 10, fill: 1, merit: 0 }];
 }
 
 /**
@@ -287,7 +295,57 @@ interface Rect {
   h: number;
 }
 
+/**
+ * Generate a rival's chip for this month. Candidate plans (node, voltage, die size, logic
+ * fill) come from planDie; each is built and checked on the classic game benchmark with
+ * the real simulator, and the first that runs without cooking itself is kept. If none
+ * does, the plan is shrunk until it does (or the best-scoring attempt is used).
+ */
 export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed: number): GpuDesign {
+  const a = (ARCHETYPES as string[]).includes(rival.archetype) ? (rival.archetype as Archetype) : 'fixed';
+  const tr = TRAITS[a];
+  const t = eraT(month);
+  const pre = makeRng(seedFor(seed, 'plan', rival.id, month, rival.generation));
+  const cooler = tech.coolers[coolerAt(month, tr.coolerOffset)];
+  const plans = planDie(tech, month, a, cooler, depthFor(a, t), issueFor(a, t), jitter(pre, 1, 0.03));
+  const ctx = { tech, swBudget: 0.5, maturity: 0.5, seed };
+  const healthy = (d: GpuDesign) => {
+    const r = evaluate(d, WORKLOAD_BY_ID.raster, ctx);
+    const ok = r.valid && r.peakTempC <= MAX_SAFE_TEMP && r.throttle < 0.1 && warrantyFailureRate(d, r, tech) <= MAX_FAILURE;
+    return { ok, score: r.score };
+  };
+  // The two most promising plans as drawn; the better healthy one wins.
+  let best: { design: GpuDesign; score: number } | null = null;
+  let fallback: { design: GpuDesign; score: number } | null = null;
+  for (const p of plans.slice(0, 2)) {
+    const design = buildDesign(rival, month, tech, seed, p);
+    const h = healthy(design);
+    if (h.ok && (!best || h.score > best.score)) best = { design, score: h.score };
+    if (!fallback || h.score > fallback.score) fallback = { design, score: h.score };
+  }
+  if (best) return best.design;
+  // Nothing healthy: shrink the die, thin the logic and back off the voltage until it is.
+  for (const p of plans.slice(0, 2)) {
+    let q = p;
+    for (let i = 0; i < 3; i++) {
+      // First back off the voltage, then shrink the die and thin the logic.
+      q = i === 0
+        ? { ...q, voltage: Number((q.voltage * 0.95).toFixed(3)) }
+        : { ...q, side: q.side * 0.85, fill: Math.max(0.3, q.fill * 0.8) };
+      const design = buildDesign(rival, month, tech, seed, q);
+      if (healthy(design).ok) return design;
+    }
+  }
+  return fallback!.design;
+}
+
+const MAX_FAILURE = 0.06;
+const MAX_SAFE_TEMP = 98;
+
+const depthFor = (a: Archetype, t: number) => ({ brute: 6 + 8 * t, frugal: 4 + 4 * t, fixed: 5 + 6 * t, cachey: 5 + 5 * t })[a];
+const issueFor = (a: Archetype, t: number) => ({ brute: 1 + 1.5 * t, frugal: 1 + 0.5 * t, fixed: 1 + t, cachey: 1.6 + 3 * t })[a];
+
+function buildDesign(rival: Rival, month: number, tech: TechCatalog, seed: number, plan: DiePlan): GpuDesign {
   const a = (ARCHETYPES as string[]).includes(rival.archetype) ? (rival.archetype as Archetype) : 'fixed';
   const tr = TRAITS[a];
   const rng = makeRng(seedFor(seed, 'design', rival.id, month, rival.generation));
@@ -296,13 +354,9 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
   const memory = memoryAt(month, a);
   const mem = tech.memories[memory];
   const coolerId = coolerAt(month, tr.coolerOffset);
-  const cooler = tech.coolers[coolerId];
-  const depthBase = { brute: 6 + 8 * t, frugal: 4 + 4 * t, fixed: 5 + 6 * t, cachey: 5 + 5 * t }[a];
-  const issueBase = { brute: 1 + 1.5 * t, frugal: 1 + 0.5 * t, fixed: 1 + t, cachey: 1.6 + 3 * t }[a];
-  const vJitter = jitter(rng, 1, 0.03);
-  const plan = planDie(tech, month, a, cooler, depthBase, issueBase, vJitter);
+  const depthBase = depthFor(a, t);
+  const issueBase = issueFor(a, t);
   const nodeId = plan.nodeId;
-  const node = tech.nodes[nodeId];
   const voltage = plan.voltage;
   const fill = plan.fill;
 
@@ -314,33 +368,38 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
   const halfTop = Math.floor((H - bandH) / 2);
   const halfBot = H - bandH - halfTop;
   const bandY = halfTop;
-  const S = clampN(Math.round(W / 7), 2, 4);
+  const fns = fixedFns(a, month);
+  const powerCount = clampN(Math.round(W / 12), 1, 2);
+  const l2Rows = Math.min(tr.l2Rows, Math.max(1, Math.min(halfTop, halfBot) - 3));
+  const clusterRows = Math.min(halfTop, halfBot) - 1 - l2Rows;
+  // Per cluster slot: the compute block and its L1 if any. The first slot of each
+  // half-slice also carries a fixed-function engine when the archetype uses them.
+  const perCluster = 1 + (tr.l1 ? 1 : 0);
+  const fixedPerHalf = fns.length > 0 ? 1 : 0;
+  // Per half-slice: memctl, L2, local power; plus k cluster slots.
+  const blockCount = (ss: number, kk: number) => {
+    const routers = 2 * ss * (kk + fixedPerHalf) > 6 ? ss : 0;
+    return 2 * ss * (3 + kk * perCluster + fixedPerHalf) + routers + 2 + powerCount;
+  };
+  // Choose slices and clusters per half-slice so the block budget holds.
+  let S = clampN(Math.round(W / 7), 2, 4);
+  let k = clampN(Math.floor(clusterRows / 2), 1, 3);
+  while (blockCount(S, k) > MAX_BLOCKS && (k > 1 || S > 2)) {
+    if (k > 1) k--;
+    else S--;
+  }
+  const useRouters = 2 * S * (k + fixedPerHalf) > 6;
   const sliceX: number[] = [];
   const sliceW: number[] = [];
   {
     let x = 0;
-    for (let s = 0; s < S; s++) {
-      const w = Math.floor(W / S) + (s < W % S ? 1 : 0);
+    for (let i = 0; i < S; i++) {
+      const w = Math.floor(W / S) + (i < W % S ? 1 : 0);
       sliceX.push(x);
       sliceW.push(w);
       x += w;
     }
   }
-  const l2Rows = Math.min(tr.l2Rows, Math.max(1, Math.min(halfTop, halfBot) - 3));
-  const clusterRows = Math.min(halfTop, halfBot) - 1 - l2Rows;
-  const fns = fixedFns(a, month);
-  const nFixed = Math.min(fns.length, 2 * S);
-  const powerCount = clampN(Math.round(W / 12), 1, 2);
-  // Choose clusters per half-slice so the block budget holds.
-  const perCluster = 1 + (tr.l1 ? 1 : 0);
-  let k = clampN(Math.floor(clusterRows / 2), 1, 3);
-  const blockCount = (kk: number) => {
-    const execs = 2 * S * kk;
-    const routers = execs + nFixed > 6 ? S : 0;
-    return 2 * S * (3 + kk * perCluster) + nFixed + routers + 2 + powerCount;
-  };
-  while (k > 1 && blockCount(k) > MAX_BLOCKS) k--;
-  const useRouters = 2 * S * k + nFixed > 6;
 
   const blocks: Block[] = [];
   const links: Link[] = [];
@@ -442,21 +501,7 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
     return clampN(want - (want % per), per, w);
   };
 
-  let fixedLeft = nFixed;
-  let fixedIdx = 0;
-  // Spread fixed blocks: alternate halves, then slices.
-  const fixedSlots = new Map<string, FixedFn>();
-  for (let i = 0; fixedLeft > 0; i++) {
-    const s = Math.floor(i / 2) % S;
-    const half = i % 2;
-    const key = `${s}:${half}:0`;
-    if (!fixedSlots.has(key)) {
-      fixedSlots.set(key, fns[fixedIdx++]);
-      fixedLeft--;
-    }
-    if (i > 64) break;
-  }
-
+  let slotIndex = 0;
   let execCount = 0;
   for (let s = 0; s < S; s++) {
     for (let half = 0; half < 2; half++) {
@@ -525,14 +570,15 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
             lineBytes: 64,
             cell: 'fast-sram',
           });
-          link(l1Id, l2Id, lanesBase);
+          link(l2Id, l1Id, lanesBase);
           memSide = l1Id;
           cxs += lw;
           cws -= lw;
         }
-        const fn = fixedSlots.get(`${s}:${half}:${c}`);
+        const fn = fns.length > 0 && c === 0 ? fns[slotIndex++ % fns.length] : undefined;
         if (fn && cws >= 3) {
-          const fw = Math.max(1, Math.round(cws * 0.3 * Math.sqrt(fill)));
+          const share = (fn === 'rt' || fn === 'mat' ? 0.45 : 0.3) * Math.min(1, 0.6 + 4 * t);
+          const fw = Math.max(1, Math.round(cws * share * Math.sqrt(fill)));
           const fid = `ff${tag}${c}`;
           blocks.push({
             id: fid,
@@ -544,8 +590,8 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
             fn,
             pipelineDepth: clampN(Math.round(jitter(rng, 4 + 6 * t)), 2, 16),
           });
-          link(fid, l2Id, lanesBase);
-          link(fid, useRouters ? routerIds[s] ?? 'sched' : 'sched', 2);
+          link(l2Id, fid, lanesBase);
+          link(useRouters ? routerIds[s] ?? 'sched' : 'sched', fid, 2);
           execCount++;
           cws -= fw;
         }
@@ -570,8 +616,8 @@ export function rivalDesign(rival: Rival, month: number, tech: TechCatalog, seed
           issueWidth: clampN(Math.round(jitter(rng, issueBase, 0.2)), 1, 8),
           units,
         });
-        link(id, memSide, lanesBase);
-        link(id, useRouters ? routerIds[s] ?? 'sched' : 'sched', 2);
+        link(memSide, id, lanesBase);
+        link(useRouters ? routerIds[s] ?? 'sched' : 'sched', id, 2);
         execCount++;
       }
     }
