@@ -368,3 +368,32 @@ describe('routes', () => {
     expect(ids(L, L.memRoute[L.index.get('core0')!]!.nodes)).toEqual(['cache0', 'mem0']);
   });
 });
+
+describe('blocks nothing uses', () => {
+  it('the reference design has no unused caches, routers or controllers', () => {
+    const L = analyzeLayout(starterDesign(), TECH);
+    expect(L.issues.filter((i) => i.code.startsWith('unused-'))).toEqual([]);
+  });
+
+  it('warns about a cache that is on no core\'s route to memory', () => {
+    const d = starterDesign();
+    // Cores go straight to the controller; the cache is linked only to the controller.
+    d.links = d.links.filter((l) => l.a !== 'cache0').concat([
+      { a: 'mem0', b: 'core0', lanes: 8, medium: 'metal' },
+      { a: 'mem0', b: 'core1', lanes: 8, medium: 'metal' },
+    ]);
+    const L = analyzeLayout(d, TECH);
+    expect(L.valid).toBe(true);
+    const w = L.issues.filter((i) => i.code === 'unused-cache');
+    expect(w.map((i) => i.blockId)).toEqual(['cache0']);
+  });
+
+  it('warns about a router and a memory controller that no route uses', () => {
+    const d = starterDesign();
+    d.blocks.push({ id: 'rt0', kind: 'router', x: 8, y: 0, w: 1, h: 1, arbitration: 'fifo', bufferDepth: 4 });
+    d.blocks.push({ id: 'mem1', kind: 'memctl', x: 9, y: 3, w: 1, h: 4 });
+    const L = analyzeLayout(d, TECH);
+    expect(L.issues.some((i) => i.code === 'unused-router' && i.blockId === 'rt0')).toBe(true);
+    expect(L.issues.some((i) => i.code === 'unused-memctl' && i.blockId === 'mem1')).toBe(true);
+  });
+});

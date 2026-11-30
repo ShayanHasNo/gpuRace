@@ -613,7 +613,7 @@ export function mountBenchScreen(root: HTMLElement, app: App, hooks: BenchHooks 
   function blocksPanel(v: RunView): HTMLElement {
     const r = v.res;
     const rows = r.report.blocks.map((b) => {
-      const extra = b.kind === 'cache' ? `${fmtBytes((b.capacityKB ?? 0) * 1024)}, hit ${fmtPct(b.hitRate ?? 0)}` : b.opsPerSec > 0 ? fmtOps(b.opsPerSec) : '';
+      const extra = b.kind === 'cache' ? `${fmtBytes((b.capacityKB ?? 0) * 1024)}, hit ${fmtPct(b.hitRate ?? 0)} (Util = port load)` : b.opsPerSec > 0 ? fmtOps(b.opsPerSec) : '';
       return h('tr', null,
         h('td', null, b.id), h('td', { class: 'sc-t-dim' }, b.kind),
         h('td', { class: 'px-num' }, fmtGHz(b.clockGHz)),

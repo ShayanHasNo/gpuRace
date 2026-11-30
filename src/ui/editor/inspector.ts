@@ -276,8 +276,11 @@ export class Inspector {
     // live numbers
     const ro = {
       clock: readout('Clock'), fmax: readout('Fmax'), volt: readout('Voltage'), temp: readout('Temp'),
-      power: readout('Power'), util: readout('Busy'), dom: readout('Domains'),
+      power: readout('Power'), util: readout(b.kind === 'cache' ? 'Port load' : 'Busy'), dom: readout('Domains'),
     };
+    if (b.kind === 'cache') {
+      ro.util.title = 'Share of the cache\'s read bandwidth in use. Low is normal and good; near 100% means the cache itself has become the bottleneck. Hit rate is the number that says whether the cache is doing its job.';
+    }
     const extra: HTMLElement[] = [];
     let share: Record<string, BarEl> | null = null;
     let hit: ReturnType<typeof readout> | null = null, cap: ReturnType<typeof readout> | null = null;
@@ -287,6 +290,23 @@ export class Inspector {
     }
     if (b.kind === 'cache') { hit = readout('Hit rate'); cap = readout('Capacity'); }
     const routeEl = h('div', { class: 'ed-route' });
+    if (b.kind === 'cache' || b.kind === 'router' || b.kind === 'memctl') {
+      // Which executors' routes pass through this block, and at what cache level.
+      const L = ed.layout, i = L.index.get(b.id);
+      const users: string[] = [];
+      if (i !== undefined) {
+        for (const e of L.executors) {
+          const r = L.memRoute[e];
+          const pos = r ? r.nodes.indexOf(i) : -1;
+          const viaSched = L.schedRoute[e]?.nodes.includes(i) ?? false;
+          if (pos < 0 && !viaSched) continue;
+          const lv = r ? r.nodes.slice(0, pos + 1).filter((n) => L.blocks[n]!.kind === 'cache').length : 0;
+          users.push(b.kind === 'cache' && pos >= 0 ? `${L.blocks[e]!.id} (L${lv})` : L.blocks[e]!.id);
+        }
+      }
+      routeEl.append(h('div', null, h('span', { class: 'ed-route-k ed-gold' }, 'Serves '),
+        users.length ? h('span', null, users.join(', ')) : h('span', { class: 'ed-bad' }, b.kind === 'memctl' ? 'nothing: no core\'s route to memory reaches it' : 'nothing: not on any core\'s route')));
+    }
     if (b.kind === 'compute' || b.kind === 'fixed') {
       const L = ed.layout, i = L.index.get(b.id);
       const describe = (r: { nodes: number[] } | null | undefined, mem: boolean) => {
@@ -312,7 +332,9 @@ export class Inspector {
       cap?.set(has && r.capacityKB !== undefined ? `${fmt.n(r.capacityKB, r.capacityKB < 10 ? 2 : 0)} KB` : '-');
     };
 
-    const roGrid = h('div', { class: 'ed-ro-grid' }, ...Object.values(ro), hit, cap);
+    const roGrid = b.kind === 'cache'
+      ? h('div', { class: 'ed-ro-grid' }, hit, cap, ...Object.values(ro))
+      : h('div', { class: 'ed-ro-grid' }, ...Object.values(ro), hit, cap);
     return [
       h('div', { class: 'ed-insp-head' },
         h('span', { class: 'ed-kchip', style: `--k:${BLOCK_ACCENT[b.kind]}` }, info.name), handbookLink(`block:${b.kind}`, '?'), idInput,

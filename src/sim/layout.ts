@@ -337,6 +337,21 @@ export function analyzeLayout(design: GpuDesign, tech: TechCatalog): Layout {
     err('nothing-connected', 'No executor is linked to both a scheduler and memory.');
   }
 
+  // Blocks no executor's route uses still cost area, power and money but do nothing.
+  const onRoute = new Set<number>();
+  for (const e of executors) for (const n of memRoute[e]?.nodes ?? []) onRoute.add(n);
+  for (const e of executors) for (const n of schedRoute[e]?.nodes ?? []) onRoute.add(n);
+  blocks.forEach((b, i) => {
+    if (onRoute.has(i)) return;
+    if (b.kind === 'cache') {
+      warn('unused-cache', `${b.id} is not on any core's route to memory, so nothing uses it. Link it between the memory controller and a core, or remove a shorter direct link that bypasses it.`, b.id);
+    } else if (b.kind === 'router') {
+      warn('unused-router', `${b.id} is not on any core's route to memory or to a scheduler, so no traffic passes through it.`, b.id);
+    } else if (b.kind === 'memctl' && executors.some((e) => memRoute[e])) {
+      warn('unused-memctl', `No core's route to memory reaches ${b.id}. Its channels still cost area, power and board money but carry nothing.`, b.id);
+    }
+  });
+
   return {
     valid: !issues.some((i) => i.severity === 'error'),
     issues,

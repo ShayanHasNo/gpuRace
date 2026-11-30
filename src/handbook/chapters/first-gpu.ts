@@ -42,7 +42,7 @@ export const FIRST_GPU: Chapter = {
           'Try Colour conversion instead. It streams through the image once and never returns, so the same cache helps it far less.',
           'The cache cost you die area, some leakage power and a little yield.',
         ] },
-        { kind: 'note', text: 'If you had left the direct link from the memory controller to the core in place, the core would have used it: an executor takes the quickest route to memory, and a cache that is not on that route is not used.' },
+        { kind: 'note', text: 'An executor takes the quickest route to memory. If you leave a direct link from the memory controller to the core and it is quicker than the way through the cache, the core uses it and the cache is skipped. The designer warns when a cache is on nobody\'s route, and selecting a core shows its route.' },
       ],
       inGame: 'On the bench, choose Stage 1 as "Compare against" and press Run on both.',
       seeAlso: ['block:cache', 'concept:cache-hierarchy', 'concept:miss-curve', 'workload:matmul', 'workload:colorConvert'],
