@@ -1373,15 +1373,23 @@ export function evaluate(design: GpuDesign, workload: Workload, ctx: EvalContext
     prevThrottle = throttleScale;
     if (iter >= MODEL.iterations - 1 && settled) break;
     if (iter < MODEL.maxIterations - 1) {
-      let s = 1;
-      if (peakTemp > MODEL.tjMax) {
-        s = Math.min(s, Math.pow((MODEL.tjMax - cooler.ambientC) / (peakTemp - cooler.ambientC), 0.7));
+      // The throttle moves both ways: down when the chip is over its temperature or power
+      // limit, back up when it has room, so it settles with the binding limit just met
+      // instead of keeping a cut made by an early overshoot.
+      let s = Infinity;
+      if (peakTemp > cooler.ambientC + 1) {
+        s = Math.pow((MODEL.tjMax - cooler.ambientC) / (peakTemp - cooler.ambientC), 0.7);
       }
       const board = totalPower + pdnLoss;
-      if (workload.powerCapW !== null && board > workload.powerCapW) {
+      if (workload.powerCapW !== null && board > 0) {
         s = Math.min(s, Math.pow(workload.powerCapW / board, 0.9));
       }
-      throttleScale = Math.max(0.02, throttleScale * clamp(s, 0.3, 1));
+      if (Number.isFinite(s) && (s < 1 || throttleScale < 1)) {
+        // Cut at full strength, recover at half strength: approaching the limit from below
+        // is gentler on the coupled solve than overshooting it.
+        const step = s < 1 ? clamp(s, 0.3, 1) : Math.sqrt(clamp(s, 1, 1.6));
+        throttleScale = clamp(throttleScale * step, 0.02, 1);
+      }
     }
   }
 

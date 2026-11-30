@@ -1237,3 +1237,72 @@ describe('performance', () => {
     expect(ms).toBeLessThan(1500);
   });
 });
+
+describe('throttle settles at the limit', () => {
+  // A large four-core chip that wants about 120 W: far more than small coolers can take.
+  const hot = (cooler: string): GpuDesign => {
+    const U = { alu: 2, fp: 3, vec: 1, tex: 3, bp: 0.5 };
+    const core = (id: string, x: number, y: number): ComputeBlock => ({ id, kind: 'compute', x, y, w: 6, h: 6, pipelineDepth: 5, issueWidth: 1, units: { ...U } });
+    return {
+      name: 'hot',
+      dieW: 30,
+      dieH: 30,
+      blocks: [
+        { id: 'mem0', kind: 'memctl', x: 0, y: 0, w: 30, h: 3 },
+        core('core0', 3, 6), core('core1', 3, 15), core('core2', 21, 6), core('core3', 21, 15),
+        { id: 'sched0', kind: 'scheduler', x: 3, y: 12, w: 3, h: 3, policy: 'static', queueDepth: 16 },
+        { id: 'sched1', kind: 'scheduler', x: 21, y: 12, w: 3, h: 3, policy: 'static', queueDepth: 16 },
+        { id: 'cache0', kind: 'cache', x: 9, y: 3, w: 3, h: 18, assoc: 2, lineBytes: 64, cell: 'sram' },
+        { id: 'cache1', kind: 'cache', x: 18, y: 3, w: 3, h: 18, assoc: 2, lineBytes: 64, cell: 'sram' },
+        { id: 'clk0', kind: 'clock', x: 14, y: 11, w: 1, h: 1, tech: 'htree', targetGHz: null },
+        { id: 'pwr0', kind: 'power', x: 13, y: 16, w: 4, h: 4, voltage: 2.5 },
+      ],
+      links: [
+        { a: 'mem0', b: 'cache0', lanes: 8, medium: 'metal' }, { a: 'mem0', b: 'cache1', lanes: 8, medium: 'metal' },
+        { a: 'cache0', b: 'core0', lanes: 8, medium: 'metal' }, { a: 'cache0', b: 'core1', lanes: 8, medium: 'metal' },
+        { a: 'cache1', b: 'core2', lanes: 8, medium: 'metal' }, { a: 'cache1', b: 'core3', lanes: 8, medium: 'metal' },
+        { a: 'sched0', b: 'core0', lanes: 2, medium: 'metal' }, { a: 'sched0', b: 'core1', lanes: 2, medium: 'metal' },
+        { a: 'sched1', b: 'core2', lanes: 2, medium: 'metal' }, { a: 'sched1', b: 'core3', lanes: 2, medium: 'metal' },
+      ],
+      pkg: { node: 'n250', memory: 'sdr', memoryGB: 0.064, cooler, vrmPhases: 4, guardband: 0.1, cacheRedundancy: 0.05 },
+      software: { focus: { shader: 1, batch: 0, hints: 0, locality: 0 } },
+    };
+  };
+  const raster = WORKLOADS.find((w) => w.id === 'raster')!;
+
+  it('a throttled chip ends with its hottest spot near 100 C, not far below it', () => {
+    for (const cooler of ['passive', 'alu-fan']) {
+      const r = evaluate(hot(cooler), raster, ctx());
+      expect(r.throttle, cooler).toBeGreaterThan(0.05);
+      expect(r.peakTempC, cooler).toBeGreaterThan(MODEL.tjMax - 3);
+      expect(r.peakTempC, cooler).toBeLessThan(MODEL.tjMax + 3);
+    }
+  });
+
+  it('better cooling never lowers achieved throughput, and removes the throttle when it can', () => {
+    const rates = ['passive', 'alu-fan', 'copper-tower', 'vapor-chamber'].map((c) => evaluate(hot(c), raster, ctx()));
+    for (let i = 1; i < rates.length; i++) expect(rates[i].opsPerSec).toBeGreaterThanOrEqual(rates[i - 1].opsPerSec * 0.999);
+    expect(rates[2].throttle).toBe(0);
+  });
+
+  it('the answer does not depend on how many solver rounds are allowed', () => {
+    const saved = MODEL.maxIterations;
+    try {
+      const at = (n: number) => {
+        MODEL.maxIterations = n;
+        return evaluate(hot('alu-fan'), raster, ctx()).score;
+      };
+      const base = at(40);
+      expect(Math.abs(at(80) - base) / base).toBeLessThan(0.01);
+    } finally {
+      MODEL.maxIterations = saved;
+    }
+  });
+
+  it('a power-capped run ends just under its cap', () => {
+    const mobile = WORKLOADS.find((w) => w.id === 'mobile')!;
+    const r = evaluate(hot('vapor-chamber'), mobile, ctx());
+    expect(r.powerW).toBeLessThanOrEqual(mobile.powerCapW! * 1.03);
+    expect(r.powerW).toBeGreaterThan(mobile.powerCapW! * 0.9);
+  });
+});
